@@ -1,0 +1,2365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Racing Pigeon Pedigree Manager</title>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS & RESET
+       ============================================================ */
+    :root {
+      --navy:         #1a2744;
+      --navy-dk:      #111a30;
+      --gold:         #c9a84c;
+      --gold-dark:    #8b6914;
+      --parchment:    #fdf8ef;
+      --parchment-dk: #f0e8d5;
+      --sire-bg:      #eef1f8;
+      --sire-accent:  #3a5aad;
+      --dam-bg:       #f8eff1;
+      --dam-accent:   #9e3558;
+      --text-dark:    #1a1205;
+      --text-mid:     #5a4a2a;
+      --text-light:   #8a7a5a;
+      --border:       #c9a84c;
+      --border-lt:    #ddd0aa;
+      --border-vlt:   #ede4c8;
+      --danger:       #e53935;
+      --warn:         #f57c00;
+      --ok:           #388e3c;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Georgia, 'Palatino Linotype', Palatino, serif;
+      background: var(--navy);
+      background-image:
+        radial-gradient(ellipse at 20% 50%, rgba(36,53,99,.6) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 20%, rgba(139,105,20,.1) 0%, transparent 50%);
+      min-height: 100vh;
+      color: var(--text-dark);
+    }
+    input, select, textarea, button { font-family: inherit; }
+
+    /* ============================================================
+       APP NAVIGATION
+       ============================================================ */
+    .app-nav {
+      position: sticky; top: 0; z-index: 400;
+      background: rgba(10,14,28,.97);
+      backdrop-filter: blur(8px);
+      border-bottom: 2px solid var(--gold);
+      display: flex; align-items: center; padding: 0 14px;
+    }
+    .app-logo {
+      font-size: 14px; font-weight: bold; color: var(--gold);
+      padding: 11px 16px 11px 4px;
+      border-right: 1px solid rgba(201,168,76,.2);
+      margin-right: 10px;
+      font-variant: small-caps; letter-spacing: 1px; white-space: nowrap;
+    }
+    .nav-tabs { display: flex; flex: 1; }
+    .nav-tab {
+      background: transparent; border: none;
+      border-bottom: 3px solid transparent;
+      color: rgba(255,255,255,.42);
+      padding: 13px 15px; font-size: 13px; font-family: Georgia, serif;
+      cursor: pointer; transition: color .15s, border-color .15s; white-space: nowrap;
+    }
+    .nav-tab:hover  { color: rgba(255,255,255,.78); }
+    .nav-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+    #nav-status {
+      margin-left: auto; font-size: 11px; font-family: 'Courier New', monospace;
+      color: rgba(201,168,76,.6); white-space: nowrap;
+      padding-left: 13px; border-left: 1px solid rgba(201,168,76,.12);
+      min-width: 190px; text-align: right;
+    }
+
+    /* ============================================================
+       SHARED BUTTONS & CONTROLS
+       ============================================================ */
+    .btn {
+      padding: 6px 11px; border: none; border-radius: 4px;
+      font-size: 12px; font-family: Georgia, serif;
+      cursor: pointer; transition: opacity .15s, transform .1s; white-space: nowrap;
+    }
+    .btn:hover  { opacity: .85; }
+    .btn:active { transform: scale(.97); }
+    .btn-gold    { background: var(--gold); color: var(--navy); font-weight: bold; }
+    .btn-outline { background: rgba(255,255,255,.07); color: #fff; border: 1px solid rgba(255,255,255,.18); }
+    .btn-og      { background: rgba(201,168,76,.13); color: var(--gold); border: 1px solid rgba(201,168,76,.35); }
+    .btn-danger  { background: rgba(180,50,50,.4); color: #ffb0b0; border: 1px solid rgba(180,50,50,.5); }
+    .btn-sire    { background: rgba(58,90,173,.22); color: #8aabf5; border: 1px solid rgba(58,90,173,.4); }
+    .btn-dam     { background: rgba(158,53,88,.22); color: #f5a0b8; border: 1px solid rgba(158,53,88,.4); }
+    .btn-green   { background: rgba(56,142,60,.25); color: #a5d6a7; border: 1px solid rgba(56,142,60,.5); }
+    .btn-sm      { padding: 4px 8px; font-size: 11px; }
+    .ctrl-divider{ width:1px; height:25px; background:rgba(201,168,76,.2); }
+    .ctrl-label  { font-size:10px; font-family:'Courier New',monospace; letter-spacing:1px; text-transform:uppercase; color:var(--gold); }
+    #json-import-input, #db-import-input { display: none; }
+
+    /* ============================================================
+       EDITOR CONTROLS PANEL
+       ============================================================ */
+    #controls-panel {
+      background: rgba(255,255,255,.06); border: 1px solid rgba(201,168,76,.25);
+      border-radius: 6px; padding: 9px 13px; margin: 12px 16px 6px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    }
+    .ctrl-group { display: flex; align-items: center; gap: 6px; }
+    #editor-bird-bar {
+      background: rgba(201,168,76,.07); border: 1px solid rgba(201,168,76,.18);
+      border-radius: 4px; padding: 5px 13px; margin: 0 16px 10px;
+      display: flex; align-items: center; gap: 9px;
+      font-size: 12px; color: rgba(201,168,76,.75);
+    }
+    #editor-bird-name  { font-weight: bold; color: var(--gold); }
+    #editor-bird-ring  { font-family: 'Courier New', monospace; font-size: 11px; color: rgba(201,168,76,.5); }
+    #editor-unsaved    { margin-left: auto; font-size: 10px; color: rgba(255,200,80,.7); display: none; }
+
+    /* ============================================================
+       MODAL SYSTEM
+       ============================================================ */
+    #modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 900;
+      display: none; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .modal-box {
+      background: var(--navy-dk); border: 1px solid var(--gold); border-radius: 6px;
+      max-width: 580px; width: 94%; max-height: 82vh;
+      display: flex; flex-direction: column;
+      box-shadow: 0 20px 60px rgba(0,0,0,.7);
+    }
+    .modal-head {
+      background: rgba(0,0,0,.25); padding: 13px 17px;
+      border-bottom: 1px solid rgba(201,168,76,.2);
+      font-size: 14px; color: var(--gold); font-variant: small-caps; letter-spacing: .5px;
+      flex-shrink: 0;
+    }
+    .modal-body {
+      padding: 15px 17px; overflow-y: auto; flex: 1;
+      font-size: 13px; color: rgba(255,255,255,.82); line-height: 1.65;
+    }
+    .modal-foot {
+      padding: 11px 17px; border-top: 1px solid rgba(201,168,76,.15);
+      display: flex; gap: 8px; justify-content: flex-end;
+      background: rgba(0,0,0,.12); flex-shrink: 0; flex-wrap: wrap;
+    }
+    /* Conflict dialog cards */
+    .conflict-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0;
+    }
+    .cc-card {
+      background: rgba(255,255,255,.05); border: 1px solid rgba(201,168,76,.2);
+      border-radius: 4px; padding: 10px 12px;
+    }
+    .cc-card.cc-incoming { border-color: rgba(76,175,80,.35); background: rgba(76,175,80,.06); }
+    .cc-label  { font-size:9px; letter-spacing:1.5px; text-transform:uppercase; color:rgba(201,168,76,.6); margin-bottom:5px; }
+    .cc-name   { font-size:14px; font-weight:bold; color:#fff; margin-bottom:2px; }
+    .cc-ring   { font-size:11px; font-family:'Courier New',monospace; color:rgba(201,168,76,.75); margin-bottom:3px; }
+    .cc-meta   { font-size:11px; color:rgba(255,255,255,.5); }
+    .cc-date   { font-size:10px; color:rgba(255,255,255,.35); margin-top:4px; }
+    /* Import summary */
+    .import-summary { display:grid; grid-template-columns:auto 1fr auto; gap:6px 14px; align-items:center; margin:10px 0; }
+    .is-row { display:contents; }
+    .is-icon { font-size:16px; }
+    .is-label { font-size:13px; color:rgba(255,255,255,.75); }
+    .is-count { font-size:15px; font-weight:bold; text-align:right; }
+    .is-added   .is-count { color:#81c784; }
+    .is-updated .is-count { color:var(--gold); }
+    .is-skipped .is-count { color:rgba(255,255,255,.45); }
+    .is-invalid .is-count { color:#ef9a9a; }
+
+    /* ============================================================
+       STORAGE BAR (inside database section)
+       ============================================================ */
+    .storage-bar {
+      border-radius: 5px; padding: 10px 13px; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      border: 1px solid rgba(201,168,76,.2);
+      background: rgba(255,255,255,.04);
+    }
+    .storage-bar.sb-warn     { border-color: rgba(245,124,0,.4); background: rgba(245,124,0,.06); }
+    .storage-bar.sb-critical { border-color: rgba(229,57,53,.5); background: rgba(229,57,53,.08); }
+    .sb-left { flex: 1; min-width: 180px; }
+    .sb-label {
+      font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+      color: rgba(201,168,76,.6); margin-bottom: 5px;
+      font-family: 'Courier New', monospace;
+    }
+    .sb-track {
+      height: 5px; background: rgba(255,255,255,.1); border-radius: 3px; overflow: hidden; margin-bottom: 4px;
+    }
+    .sb-fill { height: 100%; border-radius: 3px; transition: width .5s, background .5s; background: var(--gold); }
+    .sb-text { font-size: 11px; color: rgba(255,255,255,.45); font-family: 'Courier New', monospace; }
+    .sb-warn-text { font-size: 11px; color: rgba(255,200,80,.8); margin-top: 3px; }
+    .sb-right { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+
+    /* ============================================================
+       DATABASE SECTION
+       ============================================================ */
+    .section-wrap { padding: 13px 16px; }
+    .db-header {
+      display: flex; align-items: center; gap: 9px; margin-bottom: 11px; flex-wrap: wrap;
+    }
+    .db-title { font-size: 17px; color: var(--gold); font-variant: small-caps; letter-spacing: 1px; }
+    .db-count {
+      font-size: 11px; color: rgba(255,255,255,.4); font-family: 'Courier New', monospace;
+      background: rgba(255,255,255,.05); padding: 3px 8px; border-radius: 10px;
+    }
+    .db-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+    .db-search-bar { display: flex; gap: 7px; align-items: center; margin-bottom: 11px; flex-wrap: wrap; }
+    .db-search-input {
+      background: rgba(255,255,255,.08); border: 1px solid rgba(201,168,76,.3);
+      border-radius: 4px; color: white; padding: 7px 11px;
+      font-size: 13px; font-family: Georgia, serif; width: 265px; outline: none;
+    }
+    .db-search-input::placeholder { color: rgba(255,255,255,.25); }
+    .db-search-input:focus { border-color: var(--gold); }
+    .db-filter-sel {
+      background: rgba(255,255,255,.08); border: 1px solid rgba(201,168,76,.3);
+      border-radius: 4px; color: white; padding: 7px 9px; font-size: 12px; cursor: pointer;
+    }
+    .db-filter-sel option { background: #1a2744; }
+    .bird-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(198px, 1fr)); gap: 10px;
+    }
+    .bird-card {
+      background: var(--parchment); border: 1px solid var(--border-lt); border-radius: 4px;
+      overflow: hidden; transition: box-shadow .2s, transform .15s;
+    }
+    .bird-card:hover { box-shadow: 0 5px 22px rgba(0,0,0,.35); transform: translateY(-1px); }
+    .bc-header {
+      background: var(--navy); padding: 7px 10px; display: flex; align-items: center; gap: 7px;
+    }
+    .bc-sex-badge { font-size: 17px; }
+    .bc-sex-badge.is-sire { color: #8aabf5; }
+    .bc-sex-badge.is-dam  { color: #f5a0b8; }
+    .bc-color {
+      font-size: 10px; color: rgba(201,168,76,.7); font-style: italic;
+      flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .bc-body { padding: 8px 10px; }
+    .bc-name { font-size: 14px; font-weight: bold; color: var(--text-dark); margin-bottom: 2px; }
+    .bc-ring { font-family: 'Courier New', monospace; font-size: 11px; color: var(--gold-dark); margin-bottom: 4px; }
+    .bc-meta { font-size: 10.5px; color: var(--text-mid); line-height: 1.7; }
+    .bc-date { font-size: 9px; color: rgba(138,122,90,.5); margin-top: 3px; }
+    .bc-actions {
+      display: flex; gap: 4px; padding: 6px 8px;
+      background: var(--parchment-dk); border-top: 1px solid var(--border-vlt); flex-wrap: wrap;
+    }
+    .db-empty {
+      text-align: center; padding: 48px 20px;
+      color: rgba(255,255,255,.3); font-size: 14px; line-height: 2.3; grid-column: 1/-1;
+    }
+    .db-empty-icon { font-size: 44px; display: block; margin-bottom: 10px; }
+
+    /* ============================================================
+       OFFSPRING SECTION
+       ============================================================ */
+    .off-title  { font-size: 17px; color: var(--gold); font-variant: small-caps; letter-spacing: 1px; margin-bottom: 3px; }
+    .off-sub    { font-size: 12px; color: rgba(255,255,255,.4); margin-bottom: 13px; }
+    .picker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-bottom: 11px; }
+    .picker-panel {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(201,168,76,.2); border-radius: 5px; overflow: hidden;
+    }
+    .picker-phead {
+      background: var(--navy); padding: 9px 13px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .picker-ptitle { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+    .picker-ptitle.sire-t { color: #8aabf5; }
+    .picker-ptitle.dam-t  { color: #f5a0b8; }
+    .picker-search-row {
+      padding: 7px 9px; display: flex; gap: 7px; align-items: center;
+      border-bottom: 1px solid rgba(201,168,76,.08);
+    }
+    .picker-search-inp {
+      flex: 1; background: rgba(255,255,255,.06); border: 1px solid rgba(201,168,76,.2);
+      border-radius: 3px; color: white; padding: 5px 8px; font-size: 12px; font-family: Georgia, serif; outline: none;
+    }
+    .picker-search-inp::placeholder { color: rgba(255,255,255,.2); }
+    .picker-sex-chk { font-size: 10px; color: rgba(255,255,255,.4); cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+    .picker-list { max-height: 205px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(201,168,76,.3) transparent; }
+    .picker-row {
+      display: flex; align-items: center; gap: 6px; padding: 7px 11px; cursor: pointer;
+      border-bottom: 1px solid rgba(255,255,255,.03); transition: background .1s;
+    }
+    .picker-row:hover    { background: rgba(255,255,255,.06); }
+    .picker-row.selected { background: rgba(201,168,76,.13); border-left: 3px solid var(--gold); }
+    .pr-sex  { font-size: 13px; flex-shrink: 0; }
+    .pr-info { flex: 1; min-width: 0; }
+    .pr-name { font-size: 12px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pr-ring { font-size: 10px; color: rgba(201,168,76,.7); font-family: 'Courier New', monospace; }
+    .pr-chk  { flex-shrink: 0; color: var(--gold); font-size: 13px; }
+    .picker-sel-display {
+      padding: 7px 11px; font-size: 11px; color: rgba(255,255,255,.38);
+      border-top: 1px solid rgba(201,168,76,.08); background: rgba(0,0,0,.1); min-height: 31px;
+    }
+    .picker-sel-display.has-sel { color: var(--gold); }
+    .picker-empty-msg { padding: 17px; text-align: center; color: rgba(255,255,255,.25); font-size: 12px; line-height: 1.9; }
+    /* Offspring form */
+    .off-form-panel { background: rgba(255,255,255,.04); border: 1px solid rgba(201,168,76,.2); border-radius: 5px; overflow: hidden; margin-bottom: 11px; }
+    .off-form-head  { background: var(--navy); padding: 9px 13px; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); }
+    .off-form-body  { padding: 13px; }
+    .off-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; }
+    .off-fc { display: flex; flex-direction: column; gap: 4px; }
+    .off-fc.fc2 { grid-column: span 2; }
+    .off-fc.fc3 { grid-column: span 3; }
+    .off-fc label { font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase; color: rgba(201,168,76,.7); }
+    .off-fc input, .off-fc select, .off-fc textarea {
+      background: rgba(255,255,255,.06); border: 1px solid rgba(201,168,76,.2); border-radius: 3px;
+      color: white; padding: 6px 9px; font-size: 13px; font-family: Georgia, serif; outline: none;
+      transition: border-color .15s;
+    }
+    .off-fc input:focus, .off-fc select:focus, .off-fc textarea:focus { border-color: var(--gold); }
+    .off-fc input::placeholder, .off-fc textarea::placeholder { color: rgba(255,255,255,.2); }
+    .off-fc select option { background: #1a2744; }
+    .off-fc textarea { resize: none; height: 50px; font-size: 12px; }
+    .off-gen-row { display: flex; align-items: center; gap: 11px; padding: 3px 0 11px; flex-wrap: wrap; }
+    .btn-generate {
+      background: var(--gold); color: var(--navy); font-weight: bold;
+      font-size: 14px; padding: 10px 22px; border-radius: 4px; border: none; cursor: pointer; transition: opacity .15s;
+    }
+    .btn-generate:hover { opacity: .88; }
+
+    /* ============================================================
+       DOCUMENT — HEADER BAND
+       ============================================================ */
+    #document { margin: 0 16px 20px; }
+    .doc-header {
+      background: var(--navy); border-bottom: 3px solid var(--gold);
+      display: grid; grid-template-columns: 1fr auto;
+    }
+    .loft-section { padding: 16px 20px; display: flex; gap: 12px; align-items: center; }
+    .logo-wrap {
+      flex-shrink: 0; position: relative; width: 72px; height: 72px;
+      border: 2px dashed rgba(201,168,76,.35); border-radius: 4px;
+      overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .logo-wrap:hover { border-color: var(--gold); }
+    #logo-img    { width:100%; height:100%; object-fit:contain; display:none; }
+    .logo-ph     { font-size:9px; color:rgba(201,168,76,.4); text-align:center; line-height:1.5; pointer-events:none; padding:3px; }
+    .logo-ph span { font-size:20px; display:block; }
+    #logo-file-input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .loft-text { display:flex; flex-direction:column; gap:3px; }
+    .loft-name-input {
+      background:transparent; border:none; color:var(--gold);
+      font-size:20px; font-weight:bold; font-family:Georgia,serif;
+      width:295px; outline:none; padding:2px 0; border-bottom:1px solid transparent;
+    }
+    .loft-name-input:focus        { border-bottom-color:rgba(201,168,76,.4); }
+    .loft-name-input::placeholder { color:rgba(201,168,76,.25); }
+    .loft-tag-input {
+      background:transparent; border:none; color:rgba(201,168,76,.65);
+      font-size:12px; font-style:italic; font-family:Georgia,serif;
+      width:275px; outline:none; padding:2px 0;
+    }
+    .loft-tag-input::placeholder { color:rgba(201,168,76,.2); }
+    .loft-contacts { display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; }
+    .loft-ci {
+      background:transparent; border:none; border-bottom:1px solid rgba(255,255,255,.1);
+      color:rgba(255,255,255,.55); font-size:10.5px; font-family:'Courier New',monospace;
+      width:145px; outline:none; padding:1px 3px;
+    }
+    .loft-ci::placeholder { color:rgba(255,255,255,.18); }
+    .title-section {
+      padding:16px 20px; border-left:1px solid rgba(201,168,76,.2);
+      background:rgba(0,0,0,.15); text-align:right;
+      display:flex; flex-direction:column; justify-content:center; min-width:205px;
+    }
+    .ped-eyebrow  { font-size:9px; letter-spacing:3px; text-transform:uppercase; color:rgba(201,168,76,.5); margin-bottom:3px; }
+    .ped-headline { font-size:21px; color:var(--gold); font-variant:small-caps; letter-spacing:1px; }
+    .doc-meta     { margin-top:9px; }
+    .doc-meta-label { font-size:9px; letter-spacing:1px; text-transform:uppercase; color:rgba(255,255,255,.27); font-family:'Courier New',monospace; display:block; margin-bottom:2px; }
+    .doc-meta-input {
+      background:transparent; border:none; border-bottom:1px solid rgba(201,168,76,.22);
+      color:rgba(255,255,255,.65); font-size:11px; font-family:'Courier New',monospace;
+      text-align:right; width:158px; outline:none; padding:2px 3px;
+    }
+    .doc-meta-input::placeholder { color:rgba(255,255,255,.15); }
+
+    /* ============================================================
+       DOCUMENT — MAIN BIRD SECTION (optimised for 4-gen fixed)
+       ============================================================ */
+    .main-bird-section {
+      padding: 15px 20px;
+      background: linear-gradient(to bottom, var(--parchment), var(--parchment-dk));
+      border-bottom: 2px solid var(--gold-dark);
+      display: grid; grid-template-columns: auto 1fr; gap: 18px;
+    }
+    .photo-wrap {
+      flex-shrink:0; position:relative; width:125px; height:125px;
+      border:2px solid var(--border); background:#fff;
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer; overflow:hidden;
+    }
+    .photo-wrap:hover { border-color:var(--gold-dark); }
+    #main-photo-img  { width:100%; height:100%; object-fit:cover; display:none; }
+    .photo-ph        { text-align:center; color:var(--text-light); font-size:10px; line-height:1.7; padding:8px; }
+    .photo-ph span   { font-size:28px; display:block; margin-bottom:3px; }
+    #main-photo-input{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .main-fields-title { font-size:9px; letter-spacing:2px; text-transform:uppercase; color:var(--gold-dark); margin-bottom:6px; }
+    .field-grid { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--border-lt); }
+    .fc { border:1px solid var(--border-lt); padding:5px 8px; margin:-1px 0 0 -1px; min-height:42px; }
+    .fc.fc2 { grid-column:span 2; }
+    .fc.fc3 { grid-column:span 3; }
+    .fc > label { display:block; font-size:8.5px; letter-spacing:1.2px; text-transform:uppercase; color:var(--text-light); margin-bottom:3px; }
+    .fc > input, .fc > select, .fc > textarea {
+      width:100%; background:transparent; border:none; outline:none;
+      font-family:Georgia,serif; font-size:13px; color:var(--text-dark); padding:0;
+    }
+    .fc > textarea { resize:none; height:36px; font-size:12px; line-height:1.45; }
+    .fc > input::placeholder, .fc > textarea::placeholder { color:rgba(138,122,90,.3); font-style:italic; }
+    .fc > select { cursor:pointer; }
+
+    /* ============================================================
+       DOCUMENT — PEDIGREE SECTION (4-gen optimised)
+       ============================================================ */
+    .pedigree-section  { border-bottom:1px solid var(--border-vlt); }
+    .ped-label-row     { text-align:center; padding:7px 20px 0; }
+    .ped-label         { font-size:9px; letter-spacing:4px; text-transform:uppercase; color:var(--gold-dark); display:inline-block; }
+    .rule-gold         { height:1px; background:linear-gradient(to right,transparent,var(--gold),transparent); margin:5px 20px 0; }
+    .gen-headers-bar   { background:var(--navy); display:grid; grid-template-columns:220px 175px 145px; }
+    .gen-header-cell {
+      text-align:center; padding:5px 4px;
+      font-size:8.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--gold);
+      border-right:1px solid rgba(201,168,76,.14);
+    }
+    .gen-header-cell:last-child { border-right:none; }
+    #pedigree-grid {
+      display: grid;
+      grid-template-columns: 220px 175px 145px;
+      grid-template-rows: repeat(8, minmax(72px, auto));
+    }
+    /* Ancestor cells */
+    .pcell {
+      border:1px solid var(--border-vlt); padding:5px 7px; overflow:hidden;
+      display:flex; flex-direction:column; gap:2px; position:relative;
+    }
+    .pcell.sire-cell { background:var(--sire-bg); }
+    .pcell.dam-cell  { background:var(--dam-bg); }
+    .pcell::before   { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; }
+    .pcell.sire-cell::before { background:var(--sire-accent); opacity:.22; }
+    .pcell.dam-cell::before  { background:var(--dam-accent);  opacity:.22; }
+    .bcard-header {
+      display:flex; align-items:center; justify-content:space-between;
+      border-bottom:1px solid var(--border-vlt); padding-bottom:2px; margin-bottom:1px; flex-shrink:0;
+    }
+    .bcard-role { font-size:7.5px; letter-spacing:1.5px; text-transform:uppercase; font-family:Georgia,serif; flex-shrink:0; }
+    .sire-cell .bcard-role { color:var(--sire-accent); }
+    .dam-cell  .bcard-role { color:var(--dam-accent); }
+    .bcard-sex {
+      font-size:10px; padding:0 2px; background:transparent;
+      border:1px solid var(--border-vlt); border-radius:2px; color:var(--text-mid); cursor:pointer;
+    }
+    .bfield { display:flex; align-items:baseline; gap:3px; flex-shrink:0; min-height:14px; }
+    .bflabel { font-size:7px; letter-spacing:.7px; text-transform:uppercase; color:var(--text-light); flex-shrink:0; font-family:Georgia,serif; }
+    .binput {
+      background:transparent; border:none; border-bottom:1px solid transparent;
+      outline:none; width:100%; font-family:Georgia,serif; font-size:11px; color:var(--text-dark);
+      padding:0 1px; transition:border-color .12s;
+    }
+    .binput:focus        { border-bottom-color:var(--gold); }
+    .binput::placeholder { color:rgba(138,122,90,.22); font-style:italic; font-size:9.5px; }
+    .binput.bname  { font-size:12px; font-weight:bold; }
+    .binput.bring  { font-family:'Courier New',monospace; font-size:10.5px; }
+    .binput.bcolor { width:55%; }
+    .binput.byear  { width:38%; }
+    /* 4-gen field visibility rules */
+    .gen-3 .hg3                { display:none; }
+    .gen-4 :is(.hg3,.hg4)     { display:none; }
+
+    /* ============================================================
+       DOCUMENT — FOOTER BAND
+       ============================================================ */
+    .doc-footer { background:var(--navy); border-top:3px solid var(--gold); padding:15px 20px 12px; }
+    .footer-sig-row { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; margin-bottom:12px; }
+    .sig-block label { display:block; font-size:8.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--gold); margin-bottom:17px; }
+    .sig-line { border-top:1px solid rgba(201,168,76,.38); padding-top:4px; }
+    .sig-input {
+      background:transparent; border:none; border-bottom:1px solid rgba(201,168,76,.18);
+      color:rgba(255,255,255,.65); font-family:Georgia,serif; font-size:12px; width:100%; outline:none; padding:2px 0;
+    }
+    .sig-input::placeholder { color:rgba(201,168,76,.18); }
+    .sig-sublabel { font-size:8px; letter-spacing:.8px; color:rgba(255,255,255,.28); font-family:'Courier New',monospace; margin-top:3px; }
+    .footer-seal-row {
+      display:flex; align-items:center; justify-content:space-between;
+      padding-top:9px; border-top:1px solid rgba(201,168,76,.13); gap:13px;
+    }
+    .cert-text { font-size:8.5px; line-height:1.75; letter-spacing:.4px; color:rgba(255,255,255,.34); font-family:Georgia,serif; max-width:555px; }
+    .seal {
+      flex-shrink:0; width:56px; height:56px; border-radius:50%;
+      border:2px solid rgba(201,168,76,.28);
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      color:rgba(201,168,76,.32); font-size:8px; letter-spacing:1px; text-transform:uppercase; text-align:center; line-height:1.5;
+    }
+    .seal span { font-size:16px; display:block; }
+
+    /* ============================================================
+       PRINT STYLES — OPTIMISED FOR 4-GEN A4 LANDSCAPE
+       ============================================================ */
+    @media print {
+      /* Hide all UI chrome */
+      .app-nav, #controls-panel, #editor-bird-bar,
+      #section-database, #section-offspring, #modal-overlay { display: none !important; }
+
+      #document { display: block !important; margin: 0 !important; box-shadow: none !important; }
+      body { background: white !important; padding: 0 !important; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+      @page { size: A4 landscape; margin: 7mm 8mm; }
+
+      /* Compress header for print */
+      .loft-section  { padding: 9px 14px !important; }
+      .title-section { padding: 9px 14px !important; }
+      .logo-wrap     { width: 58px !important; height: 58px !important; }
+      .loft-name-input { font-size: 17px !important; }
+      .ped-headline    { font-size: 18px !important; }
+
+      /* Compress main bird section */
+      .main-bird-section { padding: 7px 14px !important; gap: 12px !important; }
+      .photo-wrap { width: 100px !important; height: 100px !important; }
+      .fc { padding: 3px 7px !important; min-height: 34px !important; }
+      .fc > input, .fc > select { font-size: 11px !important; }
+      .fc > textarea { height: 28px !important; font-size: 10px !important; }
+
+      /* Pedigree section — 8 rows at 54px fits A4 landscape */
+      .ped-label-row { padding: 4px 14px 0 !important; }
+      .rule-gold     { margin: 4px 14px 0 !important; }
+      .gen-headers-bar { grid-template-columns: 220px 175px 145px !important; }
+
+      #pedigree-grid {
+        grid-template-columns: 220px 175px 145px !important;
+        grid-template-rows: repeat(8, 54px) !important;
+      }
+
+      .pcell    { padding: 2px 5px !important; overflow: hidden !important; }
+      .bcard-header { padding-bottom: 1px !important; margin-bottom: 1px !important; }
+      .bfield   { min-height: 12px !important; gap: 2px !important; }
+      .binput   { font-size: 10px !important; }
+      .binput.bname { font-size: 11px !important; }
+      .bflabel  { font-size: 6.5px !important; }
+      .bcard-sex { display: none !important; } /* hide selects in print */
+
+      /* Footer */
+      .doc-footer     { padding: 9px 14px 7px !important; }
+      .footer-sig-row { margin-bottom: 7px !important; gap: 14px !important; }
+      .sig-block label { margin-bottom: 11px !important; }
+      .cert-text { font-size: 7.5px !important; }
+
+      /* Remove focus borders from inputs */
+      input, select, textarea { border: none !important; outline: none !important; }
+
+      /* Prevent page breaks inside cells */
+      .main-bird-section, #pedigree-grid, .pcell { break-inside: avoid; }
+    }
+    /* ── Date mode toggle pills ──────────────────────────────────────── */
+    .date-mode-pills { display:flex; gap:3px; flex-shrink:0; }
+    .date-pill {
+      font-size:8px; padding:2px 7px; border-radius:9px;
+      border:1px solid var(--border-lt);
+      background:transparent; color:var(--text-light);
+      cursor:pointer; font-family:Georgia,serif;
+      transition:background .12s, color .12s; white-space:nowrap;
+    }
+    .date-pill.active { background:var(--gold-dark); color:white; border-color:transparent; }
+    /* Hide number-spinner arrows on year fields */
+    input.byear::-webkit-outer-spin-button,
+    input.byear::-webkit-inner-spin-button,
+    input.year-inp::-webkit-outer-spin-button,
+    input.year-inp::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+    input.byear[type=number],
+    input.year-inp[type=number] { -moz-appearance:textfield; }
+    /* Style native date-picker calendar icon to match gold theme */
+    input[type=date]::-webkit-calendar-picker-indicator {
+      opacity:.5; cursor:pointer;
+      filter:invert(1) sepia(1) saturate(.6) hue-rotate(5deg);
+    }
+    input[type=date]::-webkit-calendar-picker-indicator:hover { opacity:.9; }
+    /* Expand hatch-date cell to fit toggle + input */
+    #fc-hatchdate { min-height:62px; }
+
+    /* Field validation error highlight */
+    .field-error {
+      background: rgba(229,57,53,.13) !important;
+      border-bottom: 2px solid #e53935 !important;
+    }
+    @keyframes fieldShake {
+      0%,100% { transform:translateX(0); }
+      20%,60%  { transform:translateX(-4px); }
+      40%,80%  { transform:translateX(4px); }
+    }
+    .field-anim { animation: fieldShake .35s ease; }
+  </style>
+</head>
+<body>
+
+  <!-- ============================================================
+       APP NAVIGATION
+       ============================================================ -->
+  <nav class="app-nav">
+    <div class="app-logo">🕊 PigeonPed</div>
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-section="editor"    onclick="showSection('editor')"   >📄 Pedigree Editor</button>
+      <button class="nav-tab"        data-section="database"  onclick="showSection('database')" >🗂 Bird Database</button>
+      <button class="nav-tab"        data-section="offspring" onclick="showSection('offspring')">🐣 Create Offspring</button>
+    </div>
+    <div id="nav-status">Ready</div>
+  </nav>
+
+  <!-- ============================================================
+       MODAL OVERLAY  (global, always in DOM)
+       ============================================================ -->
+  <div id="modal-overlay" onclick="handleOverlayClick(event)">
+    <!-- content injected by showModal() -->
+  </div>
+
+  <!-- ============================================================
+       EDITOR CONTROLS PANEL
+       ============================================================ -->
+  <div id="controls-panel">
+    <div class="ctrl-group">
+      <button class="btn btn-gold"    onclick="saveBirdToDB()">💾 Save to Database</button>
+      <button class="btn btn-outline" onclick="newBird()">＋ New Bird</button>
+    </div>
+    <div class="ctrl-divider"></div>
+    <div class="ctrl-group">
+      <button class="btn btn-outline" onclick="printPedigree()">🖨 Print / PDF</button>
+      <button class="btn btn-outline" onclick="exportJSON()">⬇ Export Pedigree</button>
+      <button class="btn btn-outline" onclick="document.getElementById('json-import-input').click()">⬆ Import Pedigree</button>
+      <input type="file" id="json-import-input" accept=".json" onchange="importJSON(event)">
+    </div>
+    <div class="ctrl-divider"></div>
+    <button class="btn btn-danger btn-sm" onclick="clearAll()">✕ Clear Form</button>
+  </div>
+
+  <!-- Editor bird status bar -->
+  <div id="editor-bird-bar">
+    <span>Editing:</span>
+    <span id="editor-bird-name">New Bird (unsaved)</span>
+    <span id="editor-bird-ring"></span>
+    <span id="editor-unsaved">● Unsaved changes</span>
+  </div>
+
+  <!-- ============================================================
+       DATABASE SECTION
+       ============================================================ -->
+  <div id="section-database" class="section-wrap" style="display:none">
+
+    <!-- Storage monitoring bar -->
+    <div class="storage-bar" id="storage-bar">
+      <div class="sb-left">
+        <div class="sb-label">Browser Storage</div>
+        <div class="sb-track"><div class="sb-fill" id="sb-fill" style="width:0%"></div></div>
+        <div class="sb-text" id="sb-text">Calculating…</div>
+        <div class="sb-warn-text" id="sb-warn-text" style="display:none"></div>
+      </div>
+      <div class="sb-right">
+        <div style="font-size:10px;color:rgba(255,255,255,.35);font-family:'Courier New',monospace" id="sb-last-export">No backup on record</div>
+        <button class="btn btn-og btn-sm" onclick="exportDatabase()">Export Backup</button>
+      </div>
+    </div>
+
+    <div class="db-header">
+      <div class="db-title">🗂 Pigeon Database</div>
+      <div class="db-count" id="db-count">0 birds saved</div>
+      <div class="db-actions">
+        <button class="btn btn-og btn-sm"      onclick="exportDatabase()">⬇ Export DB</button>
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('db-import-input').click()">⬆ Import DB</button>
+        <input type="file" id="db-import-input" accept=".json" onchange="importDatabase(event)">
+        <button class="btn btn-danger btn-sm"  onclick="clearDatabase()">🗑 Clear All</button>
+      </div>
+    </div>
+
+    <div class="db-search-bar">
+      <input class="db-search-input" id="db-search" type="text"
+             placeholder="🔍  Search name, ring, or strain…"
+             oninput="renderDatabaseSection()">
+      <select class="db-filter-sel" id="db-sex-filter" onchange="renderDatabaseSection()">
+        <option value="all">All sexes</option>
+        <option value="C">♂ Cocks only</option>
+        <option value="H">♀ Hens only</option>
+      </select>
+    </div>
+
+    <div class="bird-grid" id="bird-grid"></div>
+  </div>
+
+  <!-- ============================================================
+       OFFSPRING SECTION
+       ============================================================ -->
+  <div id="section-offspring" class="section-wrap" style="display:none">
+
+    <div class="off-title">🐣 Create Offspring Pedigree</div>
+    <div class="off-sub">Select the sire and dam, enter offspring details, then generate a complete 4-generation pedigree automatically.</div>
+
+    <div class="picker-grid">
+      <!-- SIRE -->
+      <div class="picker-panel">
+        <div class="picker-phead">
+          <span class="picker-ptitle sire-t">① Sire — Father ♂</span>
+          <button class="btn btn-sm btn-outline" onclick="clearSire()" style="padding:2px 7px;font-size:10px">Clear</button>
+        </div>
+        <div class="picker-search-row">
+          <input class="picker-search-inp" id="sire-search" type="text" placeholder="Name or ring…" oninput="renderPickerList('sire')">
+          <label class="picker-sex-chk"><input type="checkbox" id="sire-all-sex" onchange="renderPickerList('sire')"> All sexes</label>
+        </div>
+        <div class="picker-list" id="sire-list"></div>
+        <div class="picker-sel-display" id="sire-sel-display">No sire selected</div>
+      </div>
+      <!-- DAM -->
+      <div class="picker-panel">
+        <div class="picker-phead">
+          <span class="picker-ptitle dam-t">② Dam — Mother ♀</span>
+          <button class="btn btn-sm btn-outline" onclick="clearDam()" style="padding:2px 7px;font-size:10px">Clear</button>
+        </div>
+        <div class="picker-search-row">
+          <input class="picker-search-inp" id="dam-search" type="text" placeholder="Name or ring…" oninput="renderPickerList('dam')">
+          <label class="picker-sex-chk"><input type="checkbox" id="dam-all-sex" onchange="renderPickerList('dam')"> All sexes</label>
+        </div>
+        <div class="picker-list" id="dam-list"></div>
+        <div class="picker-sel-display" id="dam-sel-display">No dam selected</div>
+      </div>
+    </div>
+
+    <div class="off-form-panel">
+      <div class="off-form-head">③ Offspring Information</div>
+      <div class="off-form-body">
+        <div class="off-grid">
+          <div class="off-fc fc2"><label>Bird Name</label><input type="text" id="off-name" placeholder="Offspring name"></div>
+          <div class="off-fc"><label>Sex</label><select id="off-sex"><option value="C">♂ Cock</option><option value="H">♀ Hen</option><option value="?">Unknown</option></select></div>
+          <div class="off-fc fc2"><label>Ring / Band Number</label><input type="text" id="off-ring" placeholder="Ring/Band #" style="font-family:'Courier New',monospace"></div>
+          <div class="off-fc"><label>Hatch Date / Year</label><input type="text" id="off-hatch" placeholder="DD/MM/YYYY"></div>
+          <div class="off-fc"><label>Color / Pattern</label><input type="text" id="off-color" placeholder="e.g. Blue Chequer"></div>
+          <div class="off-fc"><label>Strain / Family</label><input type="text" id="off-strain" placeholder="e.g. Janssen"></div>
+          <div class="off-fc"><label>Eye Sign</label><input type="text" id="off-eye" placeholder="e.g. Bull Eye"></div>
+          <div class="off-fc"><label>Breeder</label><input type="text" id="off-breeder" placeholder="Breeder name"></div>
+          <div class="off-fc"><label>Owner</label><input type="text" id="off-owner" placeholder="Owner name"></div>
+          <div class="off-fc"><label>Club / Federation</label><input type="text" id="off-club" placeholder="Club name"></div>
+          <div class="off-fc fc3"><label>Notes</label><textarea id="off-notes" placeholder="Notes about this offspring…"></textarea></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="off-gen-row">
+      <button class="btn-generate" onclick="generateOffspring()">🐣 Generate Offspring Pedigree</button>
+      <div id="off-status" style="font-size:11px;color:rgba(255,255,255,.4);font-family:'Courier New',monospace"></div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       PEDIGREE DOCUMENT (always in DOM — printed)
+       ============================================================ -->
+  <div id="document">
+    <!-- HEADER -->
+    <div class="doc-header">
+      <div class="loft-section">
+        <div class="logo-wrap" title="Click to upload loft logo">
+          <img id="logo-img" alt="Loft Logo">
+          <div class="logo-ph"><span>🕊</span>Logo</div>
+          <input type="file" id="logo-file-input" accept="image/*">
+        </div>
+        <div class="loft-text">
+          <input class="loft-name-input" type="text" data-section="loft" data-field="name"    placeholder="Your Loft Name">
+          <input class="loft-tag-input"  type="text" data-section="loft" data-field="tagline" placeholder="Racing Loft — Est. 0000">
+          <div class="loft-contacts">
+            <input class="loft-ci" type="text" data-section="loft" data-field="address" placeholder="Address / City">
+            <input class="loft-ci" type="text" data-section="loft" data-field="phone"   placeholder="Phone / Club">
+            <input class="loft-ci" type="text" data-section="loft" data-field="email"   placeholder="Email / Website">
+          </div>
+        </div>
+      </div>
+      <div class="title-section">
+        <div class="ped-eyebrow">Official Document</div>
+        <div class="ped-headline">Pedigree Certificate</div>
+        <div class="doc-meta">
+          <span class="doc-meta-label">Document No.</span>
+          <input class="doc-meta-input" type="text" data-section="header" data-field="docNumber" placeholder="PED-00000">
+          <span class="doc-meta-label" style="margin-top:5px">Date Issued</span>
+          <input class="doc-meta-input" type="text" data-section="header" data-field="docDate"   placeholder="DD/MM/YYYY">
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN BIRD -->
+    <div class="main-bird-section">
+      <div class="photo-wrap" title="Click to upload bird photo">
+        <img id="main-photo-img" alt="Main Bird">
+        <div class="photo-ph"><span>🐦</span>Bird Photo<br>Click to upload</div>
+        <input type="file" id="main-photo-input" accept="image/*">
+      </div>
+      <div>
+        <div class="main-fields-title">Subject Bird — Primary Record</div>
+        <div class="field-grid">
+          <div class="fc fc2"><label>Bird Name / Call Name</label><input type="text" data-section="main" data-field="name"     placeholder="e.g. Iron Duke"></div>
+          <div class="fc">    <label>Sex</label><select data-section="main" data-field="sex"><option value="C">♂ Cock</option><option value="H">♀ Hen</option><option value="?">Unknown</option></select></div>
+          <div class="fc fc2"><label>Ring / Band Number</label><input type="text" data-section="main" data-field="ring"     style="font-family:'Courier New',monospace;font-size:14px" placeholder="GB-0000-00000"></div>
+          <div class="fc" id="fc-hatchdate">
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:4px">
+              <span>Hatch Date / Year</span>
+              <span id="hatch-pills" class="date-mode-pills">
+                <button class="date-pill active" data-mode="year" onclick="switchHatchMode('year')">Year</button>
+                <button class="date-pill" data-mode="full" onclick="switchHatchMode('full')">📅 Full</button>
+              </span>
+            </label>
+            <!-- Year-only input (default) -->
+            <input type="number" id="hatch-year-inp" class="year-inp"
+                   min="1900" max="2100" placeholder="YYYY"
+                   data-section="main" data-field="hatchDate"
+                   style="width:100%;background:transparent;border:none;outline:none;font-family:Georgia,serif;font-size:13px;color:var(--text-dark);padding:0">
+            <!-- Full-date picker (hidden until mode switched) -->
+            <input type="date" id="hatch-date-inp"
+                   data-section="main" data-field="hatchDate" data-skip="1"
+                   style="display:none;width:100%;background:transparent;border:none;outline:none;font-family:Georgia,serif;font-size:13px;color:var(--text-dark);padding:0">
+          </div>
+          <div class="fc">    <label>Color / Feather Pattern</label><input type="text" data-section="main" data-field="color"    placeholder="e.g. Blue Chequer"></div>
+          <div class="fc">    <label>Strain / Family</label>         <input type="text" data-section="main" data-field="strain"   placeholder="e.g. Janssen"></div>
+          <div class="fc">    <label>Eye Sign</label>                <input type="text" data-section="main" data-field="eye"      placeholder="e.g. Bull Eye"></div>
+          <div class="fc">    <label>Breeder</label>                 <input type="text" data-section="main" data-field="breeder"  placeholder="Breeder name"></div>
+          <div class="fc">    <label>Current Owner</label>           <input type="text" data-section="main" data-field="owner"    placeholder="Owner name"></div>
+          <div class="fc">    <label>Country / Club</label>          <input type="text" data-section="main" data-field="club"     placeholder="Club / federation"></div>
+          <div class="fc fc2"><label>Racing / Performance Record</label><textarea data-section="main" data-field="results" placeholder="e.g. 1st Club 400km (2019)…"></textarea></div>
+          <div class="fc">    <label>Awards / Titles</label>         <textarea data-section="main" data-field="awards"  placeholder="e.g. Club Champion…"></textarea></div>
+          <div class="fc fc3"><label>Notes / Description</label>     <textarea data-section="main" data-field="notes"   placeholder="Physical description, special traits…"></textarea></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PEDIGREE -->
+    <div class="pedigree-section">
+      <div class="ped-label-row"><span class="ped-label">4-Generation Ancestral Pedigree</span></div>
+      <div class="rule-gold"></div>
+      <div class="gen-headers-bar">
+        <div class="gen-header-cell">Parents</div>
+        <div class="gen-header-cell">Grandparents</div>
+        <div class="gen-header-cell">Great-Grandparents</div>
+      </div>
+      <div id="pedigree-grid"></div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="doc-footer">
+      <div class="footer-sig-row">
+        <div class="sig-block">
+          <label>Breeder's Declaration</label>
+          <div class="sig-line">
+            <input class="sig-input" type="text" data-section="footer" data-field="breederSig" placeholder="Breeder signature / name">
+            <div class="sig-sublabel">Signature / Printed Name</div>
+          </div>
+        </div>
+        <div class="sig-block">
+          <label>Owner / Recipient</label>
+          <div class="sig-line">
+            <input class="sig-input" type="text" data-section="footer" data-field="ownerSig" placeholder="Owner signature / name">
+            <div class="sig-sublabel">Signature / Printed Name</div>
+          </div>
+        </div>
+        <div class="sig-block">
+          <label>Certifying Official / Date</label>
+          <div class="sig-line">
+            <input class="sig-input" type="date" data-section="footer" data-field="certDate">
+            <div class="sig-sublabel">Date of Certification</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer-seal-row">
+        <div class="cert-text">
+          This pedigree has been prepared and issued in good faith and is believed to be accurate and correct to the
+          best knowledge of the undersigned. The information contained herein is based on records held by the breeder
+          and/or loft. Discrepancies should be reported to the issuing loft within 30 days. This document is the
+          property of the named owner and may not be reproduced without written consent.
+        </div>
+        <div class="seal"><span>🕊</span>Official<br>Seal</div>
+      </div>
+    </div>
+  </div><!-- /#document -->
+
+  <!-- ============================================================
+       JAVASCRIPT
+       ============================================================ -->
+  <script>
+    /* ==============================================================
+       CONSTANTS  — 4 generations is the fixed standard
+       ============================================================== */
+    const NUM_GENS   = 4;               // always 4 — standardised pedigree format
+    const NUM_ROWS   = 8;               // 2^(NUM_GENS-1)
+    const MAX_IDX    = 16;              // 2^NUM_GENS  — exclusive ancestor index bound
+    const TOTAL_ANCS = 14;             // ancestors slots (indices 2..15)
+
+    const LS_SESSION_KEY    = 'pigeonPedigreeData_v1';
+    const LS_DB_KEY         = 'pigeonDB_v2';
+    const LS_LAST_EXPORT_KEY= 'pigeonLastExport_v2';
+
+    const GEN_LABELS = { 2:'Parents', 3:'Grandparents', 4:'Great-Grandparents' };
+    const ROLE_LABELS = {
+      2:'SIRE', 3:'DAM',
+      4:'G.SIRE ♂', 5:'G.DAM ♀', 6:'G.SIRE ♂', 7:'G.DAM ♀',
+    };
+
+    /* ==============================================================
+       APPLICATION STATE
+       ============================================================== */
+    let state = freshState();
+    let db    = [];                    // bird database (in-memory)
+    let currentEditingBirdId = null;   // null = new bird
+    let currentSection       = 'editor';
+    let selectedSireId       = null;
+    let selectedDamId        = null;
+    let _modalResolve        = null;   // active modal promise resolver
+    let hasUnsavedChanges    = false;  // true when editor has unsaved work
+    let _isPrinting          = false;  // true while print dialog is open
+
+    function freshState() {
+      return {
+        loft:   { name:'', tagline:'', address:'', phone:'', email:'', logoSrc:'' },
+        header: { docNumber:'', docDate:'' },
+        main:   { name:'', sex:'C', ring:'', hatchDate:'', hatchDateMode:'year', color:'', strain:'',
+                  eye:'', breeder:'', owner:'', club:'', results:'', awards:'', notes:'', photoSrc:'' },
+        birds:  {},        // keyed '2'..'15'
+        footer: { breederSig:'', ownerSig:'', certDate:'' }
+      };
+    }
+
+    /* ==============================================================
+       UTILITIES
+       ============================================================== */
+    function generateId()  { return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+    function deepCopy(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+    /* ── toISODate ────────────────────────────────────────────────────────
+       Convert any supported date string to YYYY-MM-DD for <input type=date>.
+       Returns '' if the value cannot be parsed.                          */
+    function toISODate(val) {
+      const v = (val || '').trim();
+      if (!v) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;       // already ISO
+      const m = v.match(/^(\d{1,2})[\-\/\.](\d{1,2})[\-\/\.](\d{4})$/);
+      if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+      return '';
+    }
+
+    /* ── switchHatchMode ──────────────────────────────────────────────────
+       Toggle the main bird hatch-date field between 'year' (number input)
+       and 'full' (native date picker). Carries the value across modes.  */
+    function switchHatchMode(mode) {
+      const yearInp = document.getElementById('hatch-year-inp');
+      const dateInp = document.getElementById('hatch-date-inp');
+      const pills   = document.querySelectorAll('#hatch-pills .date-pill');
+      if (!yearInp || !dateInp) return;
+
+      if (mode === 'full') {
+        const yr = (yearInp.value || '').trim();
+        yearInp.setAttribute('data-skip', '1');
+        dateInp.removeAttribute('data-skip');
+        yearInp.style.display = 'none';
+        dateInp.style.display = '';
+        if (/^\d{4}$/.test(yr)) dateInp.value = yr + '-01-01';
+      } else {
+        dateInp.setAttribute('data-skip', '1');
+        yearInp.removeAttribute('data-skip');
+        dateInp.style.display = 'none';
+        yearInp.style.display = '';
+        const d = (dateInp.value || '').trim();
+        if (/^\d{4}-/.test(d)) yearInp.value = d.substring(0, 4);
+      }
+
+      pills.forEach(p => p.classList.toggle('active', p.dataset.mode === mode));
+      state.main.hatchDateMode = mode;
+    }
+
+    /* ── restoreHatchDate ─────────────────────────────────────────────────
+       Called from restoreState(). Detects the stored format, sets the
+       correct mode, and populates the active input.                      */
+    function restoreHatchDate() {
+      const val  = state.main.hatchDate     || '';
+      const mode = state.main.hatchDateMode || 'year';
+      const isISO = /^\d{4}-\d{2}-\d{2}$/.test(val.trim());
+      const useMode = isISO ? 'full' : mode;
+
+      const yearInp = document.getElementById('hatch-year-inp');
+      const dateInp = document.getElementById('hatch-date-inp');
+      if (!yearInp || !dateInp) return;
+
+      if (useMode === 'full') {
+        dateInp.value = val;
+      } else {
+        yearInp.value = val;
+      }
+      switchHatchMode(useMode);
+    }
+
+
+    /* ── normalizeRing ────────────────────────────────────────────────────────
+       Strip spaces, uppercase. Used for duplicate detection ONLY — the stored
+       and displayed ring value is never modified.
+       "AU24 12345" = "au24-12345" = "AU24-12345" for matching purposes.    */
+    function normalizeRing(ring) {
+      return (ring || '').replace(/\s+/g, '').toUpperCase();
+    }
+
+    /* ── validateDateValue ────────────────────────────────────────────────────
+       Returns { ok: bool, msg: string }.
+       Accepts: empty · 4-digit year · DD/MM/YYYY · D/M/YYYY · MM/YYYY
+       (/, - and . all accepted as separators).                             */
+    function validateDateValue(val) {
+      const v = (val || '').trim();
+      if (!v) return { ok: true };
+      // ISO date from native date picker (YYYY-MM-DD)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        const [yr,mo,d] = v.split('-').map(Number);
+        if (mo<1||mo>12) return {ok:false, msg:`Month ${mo} in "${v}" is invalid (1–12).`};
+        if (d<1||d>31)   return {ok:false, msg:`Day ${d} in "${v}" is invalid (1–31).`};
+        if (yr<1900||yr>2100) return {ok:false, msg:`Year ${yr} in "${v}" must be 1900–2100.`};
+        return {ok:true};
+      }
+      // 4-digit year only
+      if (/^\d{4}$/.test(v)) {
+        const y = parseInt(v, 10);
+        return (y >= 1900 && y <= 2100) ? { ok: true }
+          : { ok: false, msg: `Year "${v}" is out of range — must be 1900–2100.` };
+      }
+      // DD/MM/YYYY or D/M/YYYY
+      const m1 = v.match(/^(\d{1,2})[\-\/\.](\d{1,2})[\-\/\.](\d{4})$/);
+      if (m1) {
+        const d = parseInt(m1[1],10), mo = parseInt(m1[2],10), yr = parseInt(m1[3],10);
+        if (mo < 1 || mo > 12) return { ok:false, msg:`Month "${m1[2]}" in "${v}" must be 1–12.` };
+        if (d  < 1 || d  > 31) return { ok:false, msg:`Day "${m1[1]}" in "${v}" must be 1–31.` };
+        if (yr < 1900 || yr > 2100) return { ok:false, msg:`Year "${yr}" in "${v}" must be 1900–2100.` };
+        return { ok: true };
+      }
+      // MM/YYYY
+      const m2 = v.match(/^(\d{1,2})[\-\/\.](\d{4})$/);
+      if (m2) {
+        const mo = parseInt(m2[1],10), yr = parseInt(m2[2],10);
+        if (mo < 1 || mo > 12) return { ok:false, msg:`Month "${m2[1]}" in "${v}" must be 1–12.` };
+        if (yr < 1900 || yr > 2100) return { ok:false, msg:`Year "${yr}" in "${v}" must be 1900–2100.` };
+        return { ok: true };
+      }
+      return { ok:false, msg:`"${v}" is not a recognised format — use YYYY, DD/MM/YYYY, or MM/YYYY.` };
+    }
+
+    /* ── highlightField ───────────────────────────────────────────────────────
+       Add red outline + shake to a field; auto-clears on next keystroke.   */
+    function highlightField(selector) {
+      const el = document.querySelector(selector);
+      if (!el) return;
+      el.classList.add('field-error', 'field-anim');
+      el.addEventListener('animationend', () => el.classList.remove('field-anim'), { once:true });
+      el.addEventListener('input',        () => el.classList.remove('field-error'), { once:true });
+      try { el.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(_) {}
+    }
+
+    /* ── findBirdAsParent ─────────────────────────────────────────────────────
+       Returns every DB record that lists the given bird (matched by normalised
+       ring, or by name when no ring exists) in the sire (slot 2) or dam
+       (slot 3) position of its saved pedigree state.                       */
+    function findBirdAsParent(id) {
+      const rec = db.find(r => r.id === id);
+      if (!rec) return [];
+      const normRing = normalizeRing(rec.ring || '');
+      const nameLC   = (rec.name || '').toLowerCase().trim();
+      return db.filter(r => r.id !== id &&
+        [r.state?.birds?.['2'], r.state?.birds?.['3']].some(slot => {
+          if (!slot) return false;
+          const sr = normalizeRing(slot.ring || '');
+          if (normRing && sr && sr === normRing) return true;
+          if (!normRing && nameLC && (slot.name||'').toLowerCase().trim() === nameLC) return true;
+          return false;
+        })
+      );
+    }
+
+    function esc(s)        { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
+    function sexLabel(s)   { return s==='C' ? '♂' : s==='H' ? '♀' : '?'; }
+    function sexClass(s)   { return s==='C' ? 'is-sire' : s==='H' ? 'is-dam' : ''; }
+    function formatDate(iso) {
+      if (!iso) return '';
+      try { return new Date(iso).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}); }
+      catch(_){ return ''; }
+    }
+
+    /* ==============================================================
+       MODAL SYSTEM
+       ============================================================== */
+    /*
+     * showModal({ title, body, buttons })
+     * buttons: array of { label, value, class }
+     * Returns a Promise resolving to the clicked button's value.
+     */
+    function showModal({ title, body, buttons }) {
+      if (!buttons || buttons.length === 0)
+        buttons = [{ label:'OK', value:'ok', klass:'btn-gold' }];
+
+      return new Promise(resolve => {
+        _modalResolve = resolve;
+        const btnHTML = buttons.map(b =>
+          `<button class="btn ${b.klass||'btn-outline'}" onclick="resolveModal('${b.value}')">${b.label}</button>`
+        ).join('');
+
+        document.getElementById('modal-overlay').innerHTML =
+          `<div class="modal-box">
+             <div class="modal-head">${title}</div>
+             <div class="modal-body">${body}</div>
+             <div class="modal-foot">${btnHTML}</div>
+           </div>`;
+        document.getElementById('modal-overlay').style.display = 'flex';
+      });
+    }
+
+    function resolveModal(value) {
+      document.getElementById('modal-overlay').style.display = 'none';
+      if (_modalResolve) { const r = _modalResolve; _modalResolve = null; r(value); }
+    }
+
+    /* Close modal if user clicks the dark overlay (outside the box) */
+    function handleOverlayClick(e) {
+      if (e.target === document.getElementById('modal-overlay')) resolveModal('cancel');
+    }
+
+    /* ==============================================================
+       STORAGE MONITORING
+       ============================================================== */
+    function getStorageUsedBytes() {
+      let total = 0;
+      try {
+        for (const k in localStorage) {
+          if (!localStorage.hasOwnProperty(k)) continue;
+          total += (k.length + localStorage[k].length) * 2; // UTF-16
+        }
+      } catch(_) {}
+      return total;
+    }
+
+    function updateStorageInfo() {
+      const used  = getStorageUsedBytes();
+      const limit = 5 * 1024 * 1024;   // 5 MB conservative estimate
+      const pct   = Math.min(100, Math.round(used / limit * 100));
+      const mb    = (used / 1024 / 1024).toFixed(2);
+
+      const fill     = document.getElementById('sb-fill');
+      const text     = document.getElementById('sb-text');
+      const warnText = document.getElementById('sb-warn-text');
+      const bar      = document.getElementById('storage-bar');
+      const lastExp  = document.getElementById('sb-last-export');
+
+      if (!fill) return;
+
+      fill.style.width      = pct + '%';
+      fill.style.background = pct >= 85 ? '#e53935' : pct >= 65 ? '#f57c00' : 'var(--gold)';
+      text.textContent      = `~${mb}MB used · approx. ${pct}% of estimated 5MB browser limit`;
+
+      if (pct >= 85) {
+        warnText.textContent = '⚠ Storage is nearly full. Export a backup now and delete unused records.';
+        warnText.style.display = '';
+        bar.className = 'storage-bar sb-critical';
+      } else if (pct >= 65) {
+        warnText.textContent = '⚠ Storage is getting full. Consider exporting a backup soon.';
+        warnText.style.display = '';
+        bar.className = 'storage-bar sb-warn';
+      } else {
+        warnText.style.display = 'none';
+        bar.className = 'storage-bar';
+      }
+
+      const lastExportDate = localStorage.getItem(LS_LAST_EXPORT_KEY);
+      if (lastExp) {
+        lastExp.textContent = lastExportDate
+          ? 'Last backup: ' + formatDate(lastExportDate)
+          : 'No backup on record — export recommended';
+      }
+    }
+
+    async function checkStorageAtStartup() {
+      const pct = Math.min(100, Math.round(getStorageUsedBytes() / (5*1024*1024) * 100));
+      if (pct < 80) return;
+      await showModal({
+        title: '⚠ Browser Storage Nearly Full',
+        body: `<p>Your browser storage is approximately <strong style="color:#ef9a9a">${pct}%</strong> full.</p>
+               <p style="margin-top:10px">PigeonPed stores all data locally in your browser. When storage fills up, new saves will fail silently.</p>
+               <p style="margin-top:10px"><strong>Recommended actions:</strong></p>
+               <ul style="margin:8px 0 0 16px;line-height:2">
+                 <li>Go to <strong>Bird Database</strong> → <strong>Export DB</strong> to create a backup</li>
+                 <li>Delete duplicate or unused bird records</li>
+                 <li>Keep your JSON backup file somewhere safe (USB drive, cloud storage)</li>
+               </ul>
+               <p style="margin-top:10px;font-size:12px;color:rgba(255,255,255,.4)">Important: clearing your browser's cache or cookies will erase all stored bird data. Regular exports protect against this.</p>`,
+        buttons: [{ label:'OK — I will back up my data', value:'ok', klass:'btn-gold' }]
+      });
+    }
+
+    /* ==============================================================
+       DATABASE — CRUD OPERATIONS
+       ============================================================== */
+    function loadDB() {
+      try { const r = localStorage.getItem(LS_DB_KEY); db = r ? JSON.parse(r) : []; }
+      catch(_) { db = []; }
+    }
+
+    function saveDB() {
+      try { localStorage.setItem(LS_DB_KEY, JSON.stringify(db)); return true; }
+      catch(e) {
+        if (e.name === 'QuotaExceededError') {
+          showModal({
+            title:'⚠ Storage Full',
+            body:'<p>Your browser storage is full. This save could not be completed.</p><p style="margin-top:10px">Please export your database as a backup, then delete some records to free up space.</p>',
+            buttons:[{label:'OK',value:'ok',klass:'btn-danger'}]
+          });
+        } else {
+          setStatus('⚠ Save failed: ' + e.message);
+        }
+        return false;
+      }
+    }
+
+    /* Validate a bird record before importing */
+    function validateBirdRecord(rec) {
+      const errs = [];
+      if (!rec || typeof rec !== 'object') return ['Not a valid object'];
+      if (!rec.id)                          errs.push('Missing unique ID');
+      if (!rec.state)                       errs.push('Missing pedigree state');
+      if (rec.state && !rec.state.main)     errs.push('Missing main bird data');
+      if (rec.state?.main && typeof rec.state.main !== 'object') errs.push('Main bird data is malformed');
+      return errs;
+    }
+
+    /* Count how many ancestor slots have data (for completeness warnings) */
+    function countFilledAncestors(record) {
+      const birds = record.state?.birds || {};
+      let filled = 0;
+      for (let i = 2; i < 16; i++) {
+        const b = birds[String(i)];
+        if (b && (b.name || b.ring)) filled++;
+      }
+      return { filled, total: TOTAL_ANCS };
+    }
+
+    /* ------- SAVE current editor state as a DB record ------- */
+    async function saveBirdToDB() {
+      collectState();
+
+      /* ── Date field validation ─────────────────────────────────────────── */
+      const dateErrors = [];
+      const hdRes = validateDateValue(state.main.hatchDate);
+      if (!hdRes.ok) dateErrors.push({
+        sel:   '[data-section="main"][data-field="hatchDate"]',
+        label: 'Subject Bird — Hatch Date', msg: hdRes.msg
+      });
+      const cdRes = validateDateValue(state.footer.certDate);
+      if (!cdRes.ok) dateErrors.push({
+        sel:   '[data-section="footer"][data-field="certDate"]',
+        label: 'Certification Date', msg: cdRes.msg
+      });
+      const genName = {2:'Parents',3:'Grandparents',4:'Great-Grandparents'};
+      for (const [idx, bird] of Object.entries(state.birds)) {
+        if (!bird?.hatchYear) continue;
+        const yr = bird.hatchYear.trim();
+        if (yr && !/^\d{4}$/.test(yr)) {
+          const g = Math.floor(Math.log2(parseInt(idx,10))) + 1;
+          const bn = bird.name ? ` — ${bird.name}` : '';
+          dateErrors.push({
+            sel:   `[data-section="bird"][data-idx="${idx}"][data-field="hatchYear"]`,
+            label: `${genName[g]||'Ancestor'}${bn} — Hatch Year`,
+            msg:   `"${yr}" is not a valid 4-digit year.`
+          });
+        }
+      }
+      if (dateErrors.length > 0) {
+        dateErrors.forEach(e => highlightField(e.sel));
+        await showModal({
+          title: '⚠ Invalid Date Fields',
+          body:  '<p>Please correct the following date fields before saving:</p>'
+               + '<ul style="margin:10px 0 0 16px;line-height:2.1">'
+               + dateErrors.map(e => `<li><strong>${esc(e.label)}:</strong> ${esc(e.msg)}</li>`).join('')
+               + '</ul><p style="margin-top:10px;font-size:12px;color:rgba(255,255,255,.42)">'
+               + 'Accepted formats: YYYY &nbsp;·&nbsp; DD/MM/YYYY &nbsp;·&nbsp; MM/YYYY.<br>'
+               + 'Ancestor hatch year fields accept a 4-digit year only.</p>',
+          buttons: [{ label:'OK — Fix Dates', value:'ok', klass:'btn-danger' }]
+        });
+        return false;   // date validation failed
+      }
+
+      const ring = (state.main.ring || '').trim();
+
+      /* ── Duplicate ring check (normalised: spaces stripped, uppercased) ── */
+      if (ring) {
+        const dupe = db.find(r =>
+          r.id !== currentEditingBirdId &&
+          normalizeRing(r.ring) === normalizeRing(ring)
+        );
+        if (dupe) {
+          const choice = await showModal({
+            title: '⚠ Duplicate Ring Number Detected',
+            body: `<p>A bird with ring number <code style="color:var(--gold);font-family:'Courier New',monospace">${esc(ring)}</code> already exists:</p>
+                   <div style="margin:12px 0;padding:10px 13px;background:rgba(255,255,255,.05);border:1px solid rgba(201,168,76,.2);border-radius:4px">
+                     <strong>${esc(dupe.name)}</strong><br>
+                     <span style="font-family:'Courier New',monospace;font-size:11px;color:rgba(201,168,76,.7)">${esc(dupe.ring)}</span>
+                     ${dupe.color ? '<br><span style="font-size:11px;color:rgba(255,255,255,.5)">' + esc(dupe.color) + '</span>' : ''}
+                     <br><span style="font-size:10px;color:rgba(255,255,255,.35)">Saved: ${formatDate(dupe.savedAt)}</span>
+                   </div>
+                   <p>How would you like to proceed?</p>`,
+            buttons: [
+              { label:'↺ Update Existing Bird', value:'update', klass:'btn-og' },
+              { label:'＋ Save as New Bird',    value:'new',    klass:'btn-outline' },
+              { label:'Cancel',                 value:'cancel', klass:'btn-danger' }
+            ]
+          });
+          if (choice === 'cancel') { setStatus('Save cancelled'); return false; }
+          if (choice === 'update') currentEditingBirdId = dupe.id;
+          /* 'new' proceeds with current/null id */
+        }
+      }
+
+      /* Build record */
+      const isUpdate  = !!currentEditingBirdId;
+      const id        = currentEditingBirdId || generateId();
+      const stateCopy = deepCopy(state);
+      stateCopy.main.photoSrc = '';   /* strip photos to save storage */
+      stateCopy.loft.logoSrc  = '';
+
+      const record = {
+        id, ring, name: state.main.name || '(unnamed)',
+        sex: state.main.sex || '?', color: state.main.color || '',
+        strain: state.main.strain || '', hatchYear: state.main.hatchDate || '',
+        breeder: state.main.breeder || '', numGens: NUM_GENS,
+        savedAt: new Date().toISOString(), state: stateCopy
+      };
+
+      const idx = db.findIndex(r => r.id === id);
+      if (idx >= 0) db[idx] = record; else db.push(record);
+
+      if (!saveDB()) return false;   // storage error — in-memory only, not persisted
+
+      currentEditingBirdId = id;
+      hasUnsavedChanges = false;
+      updateEditorBar();
+      updateStorageInfo();
+      document.getElementById('editor-unsaved').style.display = 'none';
+      setStatus((isUpdate ? '✓ Updated' : '✓ Saved') + ': ' + record.name);
+      return true;
+    }
+
+    /* ------- EDIT a DB record in the editor ------- */
+    async function editBird(id) {
+      /* If the editor already has unsaved work, ask before overwriting it */
+      if (hasUnsavedChanges) {
+        const choice = await showModal({
+          title: 'Unsaved Changes',
+          body:  '<p>You have <strong>unsaved changes</strong> in the current pedigree.</p>'
+               + '<p style="margin-top:8px">What would you like to do before loading another bird?</p>',
+          buttons: [
+            { label:'💾 Save First',         value:'save',    klass:'btn-gold'    },
+            { label:'Load Without Saving',   value:'discard', klass:'btn-outline' },
+            { label:'Cancel',                value:'cancel',  klass:'btn-danger'  }
+          ]
+        });
+        if (choice === 'cancel') return;
+        if (choice === 'save') { if (!await saveBirdToDB()) return; }
+      }
+      const rec = db.find(r => r.id === id);
+      if (!rec) return;
+      Object.assign(state, deepCopy(rec.state));
+      currentEditingBirdId = id;
+      hasUnsavedChanges = false;
+      showSection('editor');
+      renderPedigree();
+      restoreState();
+      updateEditorBar();
+      document.getElementById('editor-unsaved').style.display = 'none';
+      setStatus('Loaded: ' + rec.name);
+    }
+
+    /* ------- DUPLICATE a DB record ------- */
+    function duplicateBird(id) {
+      const rec = db.find(r => r.id === id);
+      if (!rec) return;
+      const clone = deepCopy(rec);
+      clone.id = generateId();
+      clone.name = rec.name + ' (Copy)';
+      clone.savedAt = new Date().toISOString();
+      clone.state.main.name = clone.name;
+      db.push(clone);
+      saveDB();
+      renderDatabaseSection();
+      setStatus('Duplicated: ' + rec.name);
+    }
+
+    /* ------- DELETE a DB record ------- */
+    async function deleteBird(id) {
+      const rec = db.find(r => r.id === id);
+      if (!rec) return;
+
+      /* Check whether this bird appears as a sire or dam in any saved offspring */
+      const usedIn = findBirdAsParent(id);
+      let breedingWarn = '';
+      if (usedIn.length > 0) {
+        const listed = usedIn.slice(0, 5)
+          .map(r => `<li>${esc(r.name)} <span style="font-family:'Courier New',monospace;font-size:10px;color:rgba(255,255,255,.4)">${esc(r.ring)||'no ring'}</span></li>`)
+          .join('');
+        const extra = usedIn.length > 5
+          ? `<li style="color:rgba(255,255,255,.35)">…and ${usedIn.length - 5} more</li>` : '';
+        breedingWarn = `
+          <div style="margin:10px 0 4px;padding:10px 12px;background:rgba(245,124,0,.1);border:1px solid rgba(245,124,0,.35);border-radius:4px">
+            <strong style="color:#ffb74d">⚠ Breeding Record Warning</strong><br>
+            <span style="font-size:12px;color:rgba(255,255,255,.65)">This bird is recorded as a parent in
+              <strong>${usedIn.length}</strong> saved offspring pedigree${usedIn.length !== 1 ? 's' : ''}:
+            </span>
+            <ul style="margin:5px 0 0 16px;font-size:11px;line-height:1.9">${listed}${extra}</ul>
+            <span style="font-size:11px;color:rgba(255,190,80,.6)">Existing offspring pedigrees are not
+              affected, but this bird will no longer be available for future pedigree generation.</span>
+          </div>`;
+      }
+
+      const choice = await showModal({
+        title: '🗑 Delete Bird Record',
+        body: `<p>Are you sure you want to permanently delete:</p>
+               <div style="margin:10px 0;padding:10px 12px;background:rgba(229,57,53,.07);border:1px solid rgba(229,57,53,.3);border-radius:4px">
+                 <strong>${esc(rec.name)}</strong><br>
+                 <span style="font-family:'Courier New',monospace;font-size:11px;color:rgba(201,168,76,.7)">${esc(rec.ring)||'(no ring)'}</span>
+               </div>${breedingWarn}
+               <p style="color:rgba(255,160,160,.75)">This cannot be undone.</p>`,
+        buttons: [
+          { label:'Yes, Delete', value:'confirm', klass:'btn-danger' },
+          { label:'Cancel',      value:'cancel',  klass:'btn-outline' }
+        ]
+      });
+      if (choice !== 'confirm') return;
+      db = db.filter(r => r.id !== id);
+      if (currentEditingBirdId === id) { currentEditingBirdId = null; updateEditorBar(); }
+      if (selectedSireId === id)       { selectedSireId = null; }
+      if (selectedDamId  === id)       { selectedDamId  = null; }
+      saveDB();
+      updateStorageInfo();
+      renderDatabaseSection();
+      setStatus('Deleted: ' + rec.name);
+    }
+
+    /* ------- CLEAR entire database ------- */
+    async function clearDatabase() {
+      const choice = await showModal({
+        title: '🗑 Clear Entire Database',
+        body: `<p>You are about to permanently delete all <strong>${db.length}</strong> saved bird record${db.length!==1?'s':''}.</p>
+               <p style="margin-top:10px;color:rgba(255,160,160,.8)">This cannot be undone. Export a backup first if you want to keep your data.</p>`,
+        buttons: [
+          { label:'Export Backup First', value:'export',  klass:'btn-og' },
+          { label:'Delete All Records',  value:'confirm', klass:'btn-danger' },
+          { label:'Cancel',              value:'cancel',  klass:'btn-outline' }
+        ]
+      });
+      if (choice === 'export') { exportDatabase(); return; }
+      if (choice !== 'confirm') return;
+      db = []; currentEditingBirdId = null; selectedSireId = null; selectedDamId = null;
+      saveDB(); updateStorageInfo(); renderDatabaseSection();
+      setStatus('Database cleared');
+    }
+
+    /* ------- EXPORT database ------- */
+    function exportDatabase() {
+      const json = JSON.stringify({ export:'pigeonDB', version:2, count:db.length, exportedAt:new Date().toISOString(), records:db }, null, 2);
+      download(json, 'PigeonDatabase_' + new Date().toISOString().slice(0,10) + '.json', 'application/json');
+      localStorage.setItem(LS_LAST_EXPORT_KEY, new Date().toISOString());
+      updateStorageInfo();
+      setStatus('Database exported — ' + db.length + ' birds');
+    }
+
+    /* ------- IMPORT database (safe, per-conflict dialog) ------- */
+    async function importDatabase(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      event.target.value = '';
+
+      const text = await file.text();
+      let data;
+      try { data = JSON.parse(text); }
+      catch(e) {
+        await showModal({ title:'Import Failed', body:'<p>The file could not be parsed as JSON.</p><p style="margin-top:8px;color:rgba(255,160,160,.7)">'+esc(e.message)+'</p>',
+          buttons:[{label:'OK',value:'ok',klass:'btn-danger'}] });
+        return;
+      }
+
+      /* Extract records array */
+      const incoming = (data.records && Array.isArray(data.records))
+        ? data.records
+        : Array.isArray(data) ? data : [data];
+
+      if (!incoming.length) {
+        await showModal({ title:'Nothing to Import', body:'No bird records were found in this file.',
+          buttons:[{label:'OK',value:'ok',klass:'btn-gold'}] });
+        return;
+      }
+
+      /* Validate each record */
+      const valid = [], invalidDetails = [];
+      incoming.forEach(rec => {
+        const errs = validateBirdRecord(rec);
+        if (errs.length === 0) valid.push(rec);
+        else invalidDetails.push({ rec, errors: errs });
+      });
+
+      /* Separate new vs ID-conflicting records */
+      const newRecs    = valid.filter(r => !db.find(e => e.id === r.id));
+      const conflicts  = valid.filter(r =>  db.find(e => e.id === r.id));
+
+      const results = { added: newRecs.length, updated: 0, skipped: 0, errors: invalidDetails.length };
+
+      /* Add non-conflicting records immediately */
+      newRecs.forEach(r => db.push(r));
+
+      /* Resolve each conflict one by one */
+      for (let i = 0; i < conflicts.length; i++) {
+        const inc = conflicts[i];
+        const ext = db.find(e => e.id === inc.id);
+
+        const choice = await showModal({
+          title: `🔄 Import Conflict (${i+1} of ${conflicts.length})`,
+          body: `<div class="conflict-grid">
+                   <div class="cc-card">
+                     <div class="cc-label">Existing Record</div>
+                     <div class="cc-name">${esc(ext.name)}</div>
+                     <div class="cc-ring">${esc(ext.ring)||'(no ring)'}</div>
+                     ${ext.color ? '<div class="cc-meta">'+esc(ext.color)+'</div>' : ''}
+                     <div class="cc-date">Saved ${formatDate(ext.savedAt)}</div>
+                   </div>
+                   <div class="cc-card cc-incoming">
+                     <div class="cc-label">Incoming Record</div>
+                     <div class="cc-name">${esc(inc.name)}</div>
+                     <div class="cc-ring">${esc(inc.ring)||'(no ring)'}</div>
+                     ${inc.color ? '<div class="cc-meta">'+esc(inc.color)+'</div>' : ''}
+                     <div class="cc-date">Saved ${formatDate(inc.savedAt)}</div>
+                   </div>
+                 </div>
+                 <p style="font-size:12px;color:rgba(255,255,255,.45);margin-top:6px">These birds share the same internal ID. Choose how to handle this conflict:</p>`,
+          buttons: [
+            { label:'↺ Overwrite Existing', value:'overwrite', klass:'btn-og' },
+            { label:'⟡ Keep Both',          value:'both',      klass:'btn-outline' },
+            { label:'⤫ Skip Incoming',      value:'skip',      klass:'btn-danger' }
+          ]
+        });
+
+        if (choice === 'overwrite') {
+          const ix = db.findIndex(e => e.id === inc.id);
+          db[ix] = inc;
+          results.updated++;
+        } else if (choice === 'both') {
+          const clone = deepCopy(inc);
+          clone.id = generateId();
+          db.push(clone);
+          results.added++;
+        } else {
+          results.skipped++;
+        }
+      }
+
+      saveDB();
+      updateStorageInfo();
+      renderDatabaseSection();
+
+      /* Show summary */
+      const invalHTML = invalidDetails.length
+        ? `<details style="margin-top:12px;font-size:12px;color:rgba(255,255,255,.45)">
+             <summary style="cursor:pointer;color:rgba(255,180,80,.7)">View invalid record details (${invalidDetails.length})</summary>
+             <ul style="margin:7px 0 0 16px;line-height:1.9">
+               ${invalidDetails.map(d=>`<li><em>${esc(d.rec?.name||d.rec?.id||'Unknown')}</em> — ${d.errors.map(esc).join(', ')}</li>`).join('')}
+             </ul>
+           </details>` : '';
+
+      await showModal({
+        title: '✓ Import Complete',
+        body: `<div class="import-summary">
+                 <div class="is-row is-added">   <span class="is-icon">✓</span><span class="is-label">Birds Added</span>   <span class="is-count">${results.added}</span></div>
+                 <div class="is-row is-updated"> <span class="is-icon">↺</span><span class="is-label">Birds Updated</span> <span class="is-count">${results.updated}</span></div>
+                 <div class="is-row is-skipped"> <span class="is-icon">⤫</span><span class="is-label">Skipped</span>       <span class="is-count">${results.skipped}</span></div>
+                 <div class="is-row is-invalid"> <span class="is-icon">✗</span><span class="is-label">Invalid / Error</span><span class="is-count">${results.errors}</span></div>
+               </div>${invalHTML}`,
+        buttons: [{ label:'Done', value:'ok', klass:'btn-gold' }]
+      });
+    }
+
+    /* ==============================================================
+       DATABASE — RENDERING
+       ============================================================== */
+    function renderDatabaseSection() {
+      const query   = (document.getElementById('db-search')?.value||'').toLowerCase();
+      const sexFilt = document.getElementById('db-sex-filter')?.value||'all';
+
+      let birds = db.filter(r => {
+        if (sexFilt !== 'all' && r.sex !== sexFilt) return false;
+        if (!query) return true;
+        return (r.name||'').toLowerCase().includes(query) ||
+               (r.ring||'').toLowerCase().includes(query) ||
+               (r.strain||'').toLowerCase().includes(query);
+      }).sort((a,b)=>(b.savedAt||'').localeCompare(a.savedAt||''));
+
+      document.getElementById('db-count').textContent = db.length + ' bird' + (db.length!==1?'s':'') + ' saved';
+      updateStorageInfo();
+
+      const grid = document.getElementById('bird-grid');
+      if (!grid) return;
+
+      if (birds.length === 0) {
+        grid.innerHTML = db.length === 0
+          ? `<div class="db-empty"><span class="db-empty-icon">🕊</span>No birds saved yet.<br><span style="font-size:12px">Fill in a bird in the <strong style="color:var(--gold)">Pedigree Editor</strong> and click <strong style="color:var(--gold)">Save to Database</strong>.</span></div>`
+          : `<div class="db-empty"><span class="db-empty-icon">🔍</span>No birds match your search.</div>`;
+        return;
+      }
+
+      grid.innerHTML = birds.map(rec => `
+        <div class="bird-card" id="bc-${rec.id}">
+          <div class="bc-header">
+            <span class="bc-sex-badge ${sexClass(rec.sex)}">${sexLabel(rec.sex)}</span>
+            <span class="bc-color">${esc(rec.color)||'—'}</span>
+          </div>
+          <div class="bc-body">
+            <div class="bc-name">${esc(rec.name)}</div>
+            <div class="bc-ring">${esc(rec.ring)||'(no ring)'}</div>
+            <div class="bc-meta">
+              ${rec.strain   ? esc(rec.strain)+'<br>'          : ''}
+              ${rec.hatchYear? 'Hatch: '+esc(rec.hatchYear)+'<br>' : ''}
+              ${rec.breeder  ? 'Bred: '+esc(rec.breeder)      : ''}
+            </div>
+            <div class="bc-date">Saved ${formatDate(rec.savedAt)}</div>
+          </div>
+          <div class="bc-actions">
+            <button class="btn btn-og btn-sm"      onclick="editBird('${rec.id}')">✏ Edit</button>
+            <button class="btn btn-outline btn-sm" onclick="duplicateBird('${rec.id}')">⧉ Dup</button>
+            <button class="btn btn-sire btn-sm"    onclick="useBirdAsSire('${rec.id}')">♂ Sire</button>
+            <button class="btn btn-dam btn-sm"     onclick="useBirdAsDam('${rec.id}')">♀ Dam</button>
+            <button class="btn btn-danger btn-sm"  onclick="deleteBird('${rec.id}')" style="margin-left:auto">🗑</button>
+          </div>
+        </div>`).join('');
+    }
+
+    /* ==============================================================
+       OFFSPRING — PICKER
+       ============================================================== */
+    function renderPickerList(side) {
+      const searchEl  = document.getElementById(side + '-search');
+      const allSexEl  = document.getElementById(side + '-all-sex');
+      const listEl    = document.getElementById(side + '-list');
+      const selDispEl = document.getElementById(side + '-sel-display');
+      const selectedId  = side === 'sire' ? selectedSireId : selectedDamId;
+      const defaultSex  = side === 'sire' ? 'C' : 'H';
+
+      const query  = (searchEl?.value||'').toLowerCase();
+      const allSex = allSexEl?.checked || false;
+
+      let birds = db.filter(r => {
+        if (!allSex && r.sex !== defaultSex) return false;
+        if (!query) return true;
+        return (r.name||'').toLowerCase().includes(query) || (r.ring||'').toLowerCase().includes(query);
+      }).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+
+      if (!listEl) return;
+
+      if (db.length === 0) {
+        listEl.innerHTML = '<div class="picker-empty-msg">Database is empty.<br>Save birds in the Pedigree Editor first.</div>';
+      } else if (birds.length === 0) {
+        listEl.innerHTML = '<div class="picker-empty-msg">No matches.<br><label style="cursor:pointer"><input type="checkbox" onchange="document.getElementById(\''+side+'-all-sex\').checked=this.checked;renderPickerList(\''+side+'\')"> Show all sexes</label></div>';
+      } else {
+        listEl.innerHTML = birds.map(r => {
+          const sel = r.id === selectedId;
+          return `<div class="picker-row ${sel?'selected':''}" onclick="selectBirdFor('${side}','${r.id}')">
+            <span class="pr-sex ${sexClass(r.sex)}">${sexLabel(r.sex)}</span>
+            <div class="pr-info">
+              <div class="pr-name">${esc(r.name)}</div>
+              <div class="pr-ring">${esc(r.ring)||'(no ring)'}${r.strain?' · '+esc(r.strain):''}</div>
+            </div>
+            ${sel ? '<span class="pr-chk">✓</span>' : ''}
+          </div>`;
+        }).join('');
+      }
+
+      const rec = selectedId ? db.find(r => r.id === selectedId) : null;
+      if (rec) {
+        selDispEl.textContent = sexLabel(rec.sex) + '  ' + rec.name + (rec.ring ? '  ·  ' + rec.ring : '');
+        selDispEl.className = 'picker-sel-display has-sel';
+      } else {
+        selDispEl.textContent = 'No ' + side + ' selected';
+        selDispEl.className = 'picker-sel-display';
+      }
+    }
+
+    async function selectBirdFor(side, id) {
+      /* Prevent the same bird being selected as both sire and dam */
+      const otherId = side === 'sire' ? selectedDamId : selectedSireId;
+      if (id && id === otherId) {
+        await showModal({
+          title: '⚠ Same Bird Selected for Both Parents',
+          body:  '<p>The same bird cannot be the sire <em>and</em> the dam of an offspring.</p>'
+               + '<p style="margin-top:8px;color:rgba(255,255,255,.5)">Please select two different birds.</p>',
+          buttons: [{ label:'OK', value:'ok', klass:'btn-gold' }]
+        });
+        return; /* leave both selections unchanged */
+      }
+      if (side === 'sire') selectedSireId = (selectedSireId === id) ? null : id;
+      else                 selectedDamId  = (selectedDamId  === id) ? null : id;
+      renderPickerList(side);
+    }
+
+    function clearSire() { selectedSireId = null; renderPickerList('sire'); }
+    function clearDam()  { selectedDamId  = null; renderPickerList('dam'); }
+    async function useBirdAsSire(id) {
+      if (id && id === selectedDamId) {
+      await showModal({
+        title: '⚠ Same Bird Selected for Both Parents',
+        body:  '<p>The same bird cannot be the sire <em>and</em> the dam of an offspring.</p>'
+             + '<p style="margin-top:8px;color:rgba(255,255,255,.5)">Please select two different birds.</p>',
+        buttons: [{ label:'OK', value:'ok', klass:'btn-gold' }]
+      });
+      return;
+      }
+      selectedSireId = id;
+      showSection('offspring');
+      renderPickerList('sire');
+      renderPickerList('dam');
+    }
+    async function useBirdAsDam(id) {
+      if (id && id === selectedSireId) {
+      await showModal({
+        title: '⚠ Same Bird Selected for Both Parents',
+        body:  '<p>The same bird cannot be the sire <em>and</em> the dam of an offspring.</p>'
+             + '<p style="margin-top:8px;color:rgba(255,255,255,.5)">Please select two different birds.</p>',
+        buttons: [{ label:'OK', value:'ok', klass:'btn-gold' }]
+      });
+      return;
+      }
+      selectedDamId = id;
+      showSection('offspring');
+      renderPickerList('sire');
+      renderPickerList('dam');
+    }
+
+    /* ==============================================================
+       OFFSPRING — GENERATION LOGIC
+       ============================================================== */
+    /*
+     * mapToOffspring(parentPos, ancestorIdx)
+     *
+     * Translates an ancestor index from a parent's own pedigree into
+     * the correct index within the offspring's pedigree.
+     *
+     * Algorithm: binary-tree path concatenation.
+     *   Node i in a 1-indexed pedigree has path = binary(i) with
+     *   leading 1 stripped. To embed parent at offspring position
+     *   parentPos, prepend parent's path to ancestor's path.
+     *
+     * Verified: mapToOffspring(2,2)=4, (2,3)=5, (3,2)=6, (3,3)=7,
+     *           (2,4)=8 … (3,15)=31 — all correct.
+     */
+    function mapToOffspring(parentPos, ancestorIdx) {
+      const depth          = Math.floor(Math.log2(ancestorIdx));
+      const posInGen       = ancestorIdx - Math.pow(2, depth);
+      const parentDepth    = Math.floor(Math.log2(parentPos));
+      const parentPosInGen = parentPos - Math.pow(2, parentDepth);
+      return Math.pow(2, parentDepth + depth) + parentPosInGen * Math.pow(2, depth) + posInGen;
+    }
+
+    function mainToSlot(main) {
+      return {
+        name:      main.name      || '',
+        sex:       main.sex       || '',
+        ring:      main.ring      || '',
+        color:     main.color     || '',
+        hatchYear: main.hatchDate || '',
+        strain:    main.strain    || '',
+        breeder:   main.breeder   || '',
+        owner:     main.owner     || '',
+        results:   ((main.results||'') + ' ' + (main.awards||'')).trim(),
+        notes:     main.notes     || ''
+      };
+    }
+
+    async function generateOffspring() {
+      const sireRec = selectedSireId ? db.find(r => r.id === selectedSireId) : null;
+      const damRec  = selectedDamId  ? db.find(r => r.id === selectedDamId)  : null;
+
+      if (!sireRec && !damRec) {
+        await showModal({
+          title:'No Parents Selected',
+          body:'Please select at least a sire or dam from your saved birds before generating an offspring pedigree.',
+          buttons:[{label:'OK',value:'ok',klass:'btn-gold'}]
+        });
+        return;
+      }
+
+      /* Build validation warnings */
+      const warnings = [];
+
+      /* Sex validation */
+      if (sireRec && sireRec.sex === 'H')
+        warnings.push(`<strong>⚠ Sex Warning — Sire:</strong> "${esc(sireRec.name)}" is recorded as a Hen (♀) but is selected in the Sire (♂) position.`);
+      if (damRec && damRec.sex === 'C')
+        warnings.push(`<strong>⚠ Sex Warning — Dam:</strong> "${esc(damRec.name)}" is recorded as a Cock (♂) but is selected in the Dam (♀) position.`);
+
+      /* Ancestor completeness */
+      if (sireRec) {
+        const { filled } = countFilledAncestors(sireRec);
+        if (filled < TOTAL_ANCS * 0.5)
+          warnings.push(`<strong>ℹ Incomplete Ancestors — Sire:</strong> "${esc(sireRec.name)}" has only ${filled} of ${TOTAL_ANCS} ancestor slots filled. Missing entries will appear blank.`);
+      }
+      if (damRec) {
+        const { filled } = countFilledAncestors(damRec);
+        if (filled < TOTAL_ANCS * 0.5)
+          warnings.push(`<strong>ℹ Incomplete Ancestors — Dam:</strong> "${esc(damRec.name)}" has only ${filled} of ${TOTAL_ANCS} ancestor slots filled. Missing entries will appear blank.`);
+      }
+
+      /* Show warnings and ask to continue */
+      if (warnings.length > 0) {
+        const choice = await showModal({
+          title: 'Review Before Generating',
+          body:  warnings.map(w=>`<p style="margin-bottom:10px">${w}</p>`).join('') +
+                 '<p style="margin-top:4px;color:rgba(255,255,255,.5)">Would you like to continue anyway? Missing ancestors will be left blank and can be filled in manually.</p>',
+          buttons: [
+            { label:'Yes, Generate Pedigree', value:'go',     klass:'btn-gold' },
+            { label:'Cancel',                 value:'cancel', klass:'btn-outline' }
+          ]
+        });
+        if (choice !== 'go') return;
+      }
+
+      /* Build offspring state */
+      const newState = freshState();
+      newState.loft  = deepCopy(state.loft);
+
+      newState.main = {
+        name:      document.getElementById('off-name').value,
+        sex:       document.getElementById('off-sex').value,
+        ring:      document.getElementById('off-ring').value,
+        hatchDate: document.getElementById('off-hatch').value,
+        color:     document.getElementById('off-color').value,
+        strain:    document.getElementById('off-strain').value,
+        eye:       document.getElementById('off-eye').value,
+        breeder:   document.getElementById('off-breeder').value,
+        owner:     document.getElementById('off-owner').value,
+        club:      document.getElementById('off-club').value,
+        results:'', awards:'',
+        notes:     document.getElementById('off-notes').value,
+        photoSrc:''
+      };
+
+      /* Populate sire side (parent slot 2) */
+      if (sireRec) {
+        newState.birds['2'] = mainToSlot(sireRec.state.main);
+        Object.entries(sireRec.state.birds||{}).forEach(([idx, bird]) => {
+          const off = mapToOffspring(2, parseInt(idx, 10));
+          if (off < MAX_IDX && bird) newState.birds[String(off)] = deepCopy(bird);
+        });
+      }
+
+      /* Populate dam side (parent slot 3) */
+      if (damRec) {
+        newState.birds['3'] = mainToSlot(damRec.state.main);
+        Object.entries(damRec.state.birds||{}).forEach(([idx, bird]) => {
+          const off = mapToOffspring(3, parseInt(idx, 10));
+          if (off < MAX_IDX && bird) newState.birds[String(off)] = deepCopy(bird);
+        });
+      }
+
+      Object.assign(state, newState);
+      currentEditingBirdId = null;
+
+      showSection('editor');
+      renderPedigree();
+      restoreState();
+      updateEditorBar();
+      markUnsaved();
+
+      const sN = sireRec ? sireRec.name : '—';
+      const dN = damRec  ? damRec.name  : '—';
+      setStatus('✓ Offspring pedigree ready — ' + sN + ' × ' + dN + '  ·  Click Save to Database when done.');
+    }
+
+    /* ==============================================================
+       NAVIGATION
+       ============================================================== */
+    async function showSection(name) {
+      /* Guard: warn when the user navigates AWAY from the editor with unsaved work */
+      if (currentSection === 'editor' && name !== 'editor' && hasUnsavedChanges) {
+        const choice = await showModal({
+          title: 'Unsaved Changes',
+          body:  '<p>You have <strong>unsaved changes</strong> in the Pedigree Editor.</p>'
+               + '<p style="margin-top:8px">What would you like to do?</p>',
+          buttons: [
+            { label:'💾 Save & Continue',      value:'save',     klass:'btn-gold'    },
+            { label:'Continue Without Saving', value:'continue', klass:'btn-outline' },
+            { label:'Stay in Editor',          value:'cancel',   klass:'btn-danger'  }
+          ]
+        });
+        if (choice === 'cancel') return;
+        if (choice === 'save') { if (!await saveBirdToDB()) return; }
+      }
+      currentSection = name;
+      const inEditor = (name === 'editor');
+      document.getElementById('controls-panel').style.display    = inEditor ? '' : 'none';
+      document.getElementById('editor-bird-bar').style.display   = inEditor ? '' : 'none';
+      document.getElementById('document').style.display          = inEditor ? '' : 'none';
+      document.getElementById('section-database').style.display  = (name==='database')  ? '' : 'none';
+      document.getElementById('section-offspring').style.display = (name==='offspring') ? '' : 'none';
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.section === name));
+      if (name === 'database')  renderDatabaseSection();
+      if (name === 'offspring') { renderPickerList('sire'); renderPickerList('dam'); }
+    }
+
+    /* ==============================================================
+       PEDIGREE EDITOR — RENDERING (fixed 4 gens)
+       ============================================================== */
+    const FPH = {
+      name:'Bird name', ring:'Ring / Band #', color:'Color', hatchYear:'Year',
+      strain:'Strain / Family', breeder:'Breeder', owner:'Owner', results:'Results', notes:'Notes'
+    };
+
+    function birdCardHTML(idx) {
+      const gen  = Math.floor(Math.log2(idx)) + 1;
+      const role = ROLE_LABELS[idx] || (idx % 2 === 0 ? '♂' : '♀');
+      const sexOpts = [['C','♂ Cock'],['H','♀ Hen'],['','?']].map(
+        ([v,t]) => `<option value="${v}">${t}</option>`).join('');
+
+      const fr = (lbl, field, cls='') =>
+        `<div class="bfield ${cls}">
+           ${lbl ? `<span class="bflabel">${lbl}</span>` : ''}
+           <input class="binput ${field}" type="text"
+                  data-section="bird" data-idx="${idx}" data-field="${field}"
+                  placeholder="${FPH[field]||''}">
+         </div>`;
+
+      return `
+        <div class="bcard-header">
+          <span class="bcard-role">${role}</span>
+          <select class="bcard-sex" data-section="bird" data-idx="${idx}" data-field="sex">${sexOpts}</select>
+        </div>
+        ${fr('','name','bname')}
+        ${fr('Ring','ring','bring')}
+        <div class="bfield hg6">
+          <input class="binput bcolor" type="text" data-section="bird" data-idx="${idx}" data-field="color" placeholder="Color">
+          <span class="bflabel" style="margin:0 2px">Yr</span>
+          <input class="binput byear"  type="number" min="1900" max="2100" data-section="bird" data-idx="${idx}" data-field="hatchYear" placeholder="YYYY">
+        </div>
+        ${fr('Strain',  'strain',  'hg5')}
+        ${fr('Breeder', 'breeder', 'hg4')}
+        ${fr('Owner',   'owner',   'hg4')}
+        ${fr('Results', 'results', 'hg4')}
+        ${fr('Notes',   'notes',   'hg3')}`;
+    }
+
+    function renderPedigree() {
+      const grid = document.getElementById('pedigree-grid');
+      grid.innerHTML = '';
+
+      for (let idx = 2; idx < MAX_IDX; idx++) {
+        const gen      = Math.floor(Math.log2(idx)) + 1;  /* 2, 3, or 4 */
+        const posInGen = idx - Math.pow(2, gen - 1);
+        const rowspan  = Math.pow(2, NUM_GENS - gen);      /* 4, 2, or 1 */
+        const startRow = posInGen * rowspan + 1;
+        const col      = gen - 1;
+        const isSire   = idx % 2 === 0;
+
+        const cell = document.createElement('div');
+        cell.className    = `pcell gen-${gen} ${isSire ? 'sire-cell' : 'dam-cell'}`;
+        cell.style.gridColumn = String(col);
+        cell.style.gridRow    = `${startRow} / span ${rowspan}`;
+        cell.innerHTML = birdCardHTML(idx);
+        grid.appendChild(cell);
+      }
+      restoreState();
+    }
+
+    /* ==============================================================
+       STATE COLLECTION & RESTORATION
+       ============================================================== */
+    function collectState() {
+      document.querySelectorAll('[data-section]').forEach(el => {
+        if (el.dataset.skip === '1') return;  // inactive side of date toggle
+        const sec = el.dataset.section, f = el.dataset.field, v = el.value;
+        if      (sec==='loft')   state.loft[f]   = v;
+        else if (sec==='header') state.header[f] = v;
+        else if (sec==='main')   state.main[f]   = v;
+        else if (sec==='footer') state.footer[f] = v;
+        else if (sec==='bird') {
+          const idx = el.dataset.idx;
+          if (!state.birds[idx]) state.birds[idx] = {};
+          state.birds[idx][f] = v;
+        }
+      });
+    }
+
+    function restoreState() {
+      document.querySelectorAll('[data-section]').forEach(el => {
+        if (el.dataset.skip === '1') return;           // inactive date toggle side
+        const sec = el.dataset.section, f = el.dataset.field;
+        /* hatchDate has a custom two-input toggle — handled by restoreHatchDate() */
+        if (sec === 'main' && f === 'hatchDate') return;
+        let v = '';
+        if      (sec==='loft')   v = state.loft[f]   || '';
+        else if (sec==='header') v = state.header[f] || '';
+        else if (sec==='main')   v = state.main[f]   || '';
+        else if (sec==='footer') v = state.footer[f] || '';
+        else if (sec==='bird') {
+          const idx = el.dataset.idx;
+          const defSex = parseInt(idx,10) % 2 === 0 ? 'C' : 'H';
+          const bird = state.birds[idx];
+          v = (bird && bird[f] !== undefined) ? bird[f] : (f==='sex' ? defSex : '');
+        }
+        /* Convert any stored date string to YYYY-MM-DD for native date inputs */
+        if (el.type === 'date' && v) v = toISODate(v) || v;
+        el.value = v;
+      });
+      restoreHatchDate();   // sets year/full mode and populates the active input
+      updateMainPhoto();
+      updateLoftLogo();
+    }
+
+    /* ==============================================================
+       EDITOR ACTIONS
+       ============================================================== */
+    async function newBird() {
+      const hasWork = hasUnsavedChanges;
+      const choice  = await showModal({
+        title: '＋ New Bird',
+        body:  hasWork
+          ? '<p>You have <strong>unsaved changes</strong>. What would you like to do before starting a new bird?</p>'
+          : '<p>Start a new bird record? The current editor will be cleared.</p>',
+        buttons: hasWork
+          ? [
+              { label:'💾 Save & Start New',  value:'save',    klass:'btn-gold'    },
+              { label:'Discard & Start New',  value:'discard', klass:'btn-outline' },
+              { label:'Cancel',               value:'cancel',  klass:'btn-danger'  }
+            ]
+          : [
+              { label:'Yes, Start New', value:'discard', klass:'btn-gold'    },
+              { label:'Cancel',         value:'cancel',  klass:'btn-outline' }
+            ]
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save') { if (!await saveBirdToDB()) return; }
+      const loft = deepCopy(state.loft);
+      state = freshState(); state.loft = loft;
+      currentEditingBirdId = null;
+      hasUnsavedChanges = false;
+      renderPedigree(); restoreState(); updateEditorBar();
+      document.getElementById('editor-unsaved').style.display = 'none';
+      setStatus('New bird started');
+    }
+
+    async function clearAll() {
+      const hasWork = hasUnsavedChanges;
+      const choice  = await showModal({
+        title: '✕ Clear Editor',
+        body:  hasWork
+          ? '<p>You have <strong>unsaved changes</strong>. Clear the editor anyway?</p>'
+          + '<p style="margin-top:8px;font-size:12px;color:rgba(255,255,255,.45)">Your saved database records are not affected.</p>'
+          : '<p>Clear all fields in the editor?</p>'
+          + '<p style="margin-top:8px;font-size:12px;color:rgba(255,255,255,.45)">Your saved database records are not affected.</p>',
+        buttons: hasWork
+          ? [
+              { label:'💾 Save First',    value:'save',    klass:'btn-og'      },
+              { label:'Discard & Clear', value:'discard', klass:'btn-danger'  },
+              { label:'Cancel',          value:'cancel',  klass:'btn-outline' }
+            ]
+          : [
+              { label:'Yes, Clear', value:'discard', klass:'btn-danger'  },
+              { label:'Cancel',     value:'cancel',  klass:'btn-outline' }
+            ]
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save') { if (!await saveBirdToDB()) return; }
+      const loft = deepCopy(state.loft);
+      state = freshState(); state.loft = loft;
+      currentEditingBirdId = null;
+      hasUnsavedChanges = false;
+      renderPedigree(); restoreState(); updateEditorBar();
+      document.getElementById('editor-unsaved').style.display = 'none';
+      setStatus('Editor cleared');
+    }
+
+    function updateEditorBar() {
+      const nameEl = document.getElementById('editor-bird-name');
+      const ringEl = document.getElementById('editor-bird-ring');
+      const rec = currentEditingBirdId ? db.find(r => r.id === currentEditingBirdId) : null;
+      if (rec) { nameEl.textContent = rec.name; ringEl.textContent = rec.ring || ''; }
+      else     { nameEl.textContent = 'New Bird (unsaved)'; ringEl.textContent = ''; }
+    }
+
+    /* ==============================================================
+       PHOTO / LOGO UPLOADS
+       ============================================================== */
+    document.getElementById('main-photo-input').addEventListener('change', function(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => { state.main.photoSrc = ev.target.result; updateMainPhoto(); markUnsaved(); };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('logo-file-input').addEventListener('change', function(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => { state.loft.logoSrc = ev.target.result; updateLoftLogo(); markUnsaved(); };
+      reader.readAsDataURL(file);
+    });
+
+    function updateMainPhoto() {
+      const img = document.getElementById('main-photo-img');
+      const ph  = img?.parentElement?.querySelector('.photo-ph');
+      if (state.main.photoSrc) { img.src=state.main.photoSrc; img.style.display='block'; if(ph) ph.style.display='none'; }
+      else { if(img) img.style.display='none'; if(ph) ph.style.display=''; }
+    }
+    function updateLoftLogo() {
+      const img = document.getElementById('logo-img');
+      const ph  = document.querySelector('.logo-ph');
+      if (state.loft.logoSrc) { img.src=state.loft.logoSrc; img.style.display='block'; if(ph) ph.style.display='none'; }
+      else { if(img) img.style.display='none'; if(ph) ph.style.display=''; }
+    }
+
+    /* ==============================================================
+       AUTO-SAVE & INPUT TRACKING
+       ============================================================== */
+    let _saveTimer = null;
+    function markUnsaved() {
+      hasUnsavedChanges = true;
+      document.getElementById('editor-unsaved').style.display = '';
+    }
+    function scheduleSessionSave() {
+      clearTimeout(_saveTimer);
+      _saveTimer = setTimeout(() => {
+        try { localStorage.setItem(LS_SESSION_KEY, JSON.stringify(state)); } catch(_) {}
+      }, 1400);
+    }
+
+    document.addEventListener('input', e => {
+      const el = e.target;
+      if (!el.dataset.section) return;
+      if (el.dataset.skip === '1') return;  // inactive date toggle side
+      const sec=el.dataset.section, f=el.dataset.field, v=el.value;
+      if      (sec==='loft')   state.loft[f]   = v;
+      else if (sec==='header') state.header[f] = v;
+      else if (sec==='main')   state.main[f]   = v;
+      else if (sec==='footer') state.footer[f] = v;
+      else if (sec==='bird') {
+        const idx=el.dataset.idx;
+        if (!state.birds[idx]) state.birds[idx]={};
+        state.birds[idx][f]=v;
+      }
+      if (currentSection === 'editor') { markUnsaved(); scheduleSessionSave(); }
+    });
+
+    /* ==============================================================
+       SESSION EXPORT / IMPORT (single pedigree)
+       ============================================================== */
+    function exportJSON() {
+      collectState();
+      /* Build a meaningful filename from the bird name and ring number */
+      const safeName = (state.main.name || '').trim().replace(/[<>:"\/|?*]/g,'').trim();
+      const safeRing = normalizeRing(state.main.ring || '').replace(/[^A-Z0-9\-]/g,'');
+      const filename = safeName && safeRing ? `${safeName}_${safeRing}.json`
+                     : safeName             ? `${safeName}_Pedigree.json`
+                     : safeRing             ? `${safeRing}_Pedigree.json`
+                     :                        'Pedigree_Export.json';
+      download(JSON.stringify(state, null, 2), filename, 'application/json');
+      setStatus('Exported: ' + filename);
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const src = JSON.parse(ev.target.result);
+          if (src.loft)   Object.assign(state.loft,   src.loft);
+          if (src.header) Object.assign(state.header, src.header);
+          if (src.main)   Object.assign(state.main,   src.main);
+          if (src.footer) Object.assign(state.footer, src.footer);
+          if (src.birds)  { state.birds={}; Object.assign(state.birds, src.birds); }
+          currentEditingBirdId = null;
+          renderPedigree(); restoreState(); updateEditorBar(); markUnsaved();
+          setStatus('Pedigree imported');
+        } catch(e) { setStatus('Import failed: '+e.message); }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    /* ==============================================================
+       UTILITY — FILE DOWNLOAD
+       ============================================================== */
+    function download(content, name, mime) {
+      const url = URL.createObjectURL(new Blob([content],{type:mime}));
+      Object.assign(document.createElement('a'),{href:url,download:name}).click();
+      URL.revokeObjectURL(url);
+    }
+
+    /* ==============================================================
+       STATUS BAR
+       ============================================================== */
+    let _statusTimer = null;
+    function setStatus(msg) {
+      const el = document.getElementById('nav-status');
+      el.textContent = msg;
+      clearTimeout(_statusTimer);
+      _statusTimer = setTimeout(()=>{ el.textContent='Ready'; }, 4500);
+    }
+
+    /* ==============================================================
+       INITIALISATION
+       ============================================================== */
+    /* ── beforeunload guard ───────────────────────────────────────────────
+       Shows the browser's native 'Leave site?' dialog on refresh or close
+       whenever there are unsaved changes in the editor.                  */
+    /* ── printPedigree ────────────────────────────────────────────────────
+       Safe wrapper around window.print() that:
+         • Suppresses the beforeunload unsaved-changes guard during print
+           (some browsers fire beforeunload before the print dialog opens,
+            making the button appear to do nothing)
+         • Ensures the pedigree document is visible in the render tree
+           regardless of which app section is currently displayed
+         • Restores everything after the dialog closes                   */
+    /* ── printPedigree ────────────────────────────────────────────────────
+       Builds a self-contained, printable HTML blob from the current
+       pedigree document and opens it in a new tab where window.print()
+       runs automatically. This bypasses every iframe / CSP restriction
+       that blocks window.print() in sandboxed contexts (artifact viewers,
+       embedded frames, etc.) while still working for local files and
+       direct links.                                                      */
+    function printPedigree() {
+      collectState();
+
+      /* ── For true top-level pages (local file / direct link) we can call
+            window.print() immediately without any blob detour.           */
+      let inIframe = false;
+      try { inIframe = (window.self !== window.top); } catch(_) { inIframe = true; }
+
+      if (!inIframe) {
+        _isPrinting = true;
+        const d = document.getElementById('document');
+        const s = d.style.display;
+        d.style.display = '';
+        try { window.print(); }
+        finally { d.style.display = s; _isPrinting = false; }
+        return;
+      }
+
+      /* ── Build standalone printable blob ───────────────────────────── */
+      const docEl      = document.getElementById('document');
+      const prevDisplay = docEl.style.display;
+      docEl.style.display = '';          // must be visible to clone correctly
+
+      /* Deep-clone the document section */
+      const clone = docEl.cloneNode(true);
+
+      /* Sync live input/select/textarea values into the clone's HTML attrs.
+         outerHTML only captures attributes, not JS .value properties.    */
+      const origEls  = Array.from(docEl.querySelectorAll('input,select,textarea'));
+      const cloneEls = Array.from(clone.querySelectorAll('input,select,textarea'));
+      origEls.forEach((orig, i) => {
+        const cl = cloneEls[i];
+        if (!cl) return;
+        if (orig.tagName === 'SELECT') {
+          Array.from(cl.options).forEach(opt => {
+            if (opt.value === orig.value) opt.setAttribute('selected','selected');
+            else opt.removeAttribute('selected');
+          });
+        } else if (orig.tagName === 'TEXTAREA') {
+          cl.textContent = orig.value;
+        } else {
+          cl.setAttribute('value', orig.value || '');
+        }
+      });
+
+      /* Sync photos and logo (src is a JS property, not an attribute) */
+      [['#main-photo-img','.photo-ph'], ['#logo-img','.logo-ph']].forEach(([imgSel, phSel]) => {
+        const origImg  = docEl.querySelector(imgSel);
+        const cloneImg = clone.querySelector(imgSel);
+        if (origImg && cloneImg && origImg.style.display !== 'none' && origImg.src) {
+          cloneImg.src          = origImg.src;
+          cloneImg.style.display = 'block';
+          const ph = clone.querySelector(phSel);
+          if (ph) ph.style.display = 'none';
+        }
+      });
+
+      docEl.style.display = prevDisplay;  // restore original visibility
+
+      /* Extract all <style> blocks from this page */
+      const css = Array.from(document.querySelectorAll('style'))
+        .map(s => s.textContent).join('\n');
+
+      const birdName = (state.main.name || state.main.ring || 'Pedigree')
+        .replace(/[<>"]/g, '');
+
+      const printHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${birdName} — Racing Pigeon Pedigree</title>
+<style>
+${css}
+/* Standalone print-page overrides */
+body { background: white !important; padding: 0 !important; margin: 0; }
+#document { display: block !important; margin: 0 !important; box-shadow: none !important; }
+</style>
+</head>
+<body>
+${clone.outerHTML}
+<script>
+/* Auto-open print dialog once the page has loaded */
+window.addEventListener('load', function () {
+  setTimeout(function () { window.print(); }, 350);
+});
+<\/script>
+</body>
+</html>`;
+
+      const blob = new Blob([printHTML], { type: 'text/html' });
+      const url  = URL.createObjectURL(blob);
+      const win  = window.open(url, '_blank');
+
+      if (!win) {
+        /* Popup blocked — download the printable file instead */
+        const a = Object.assign(document.createElement('a'),
+          { href: url, download: birdName + '_Pedigree.html' });
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setStatus('Downloaded — open the file in your browser and press Ctrl+P / Cmd+P');
+      } else {
+        setStatus('Print dialog opening…');
+      }
+
+      /* Release blob URL after a generous delay */
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+    }
+
+    window.addEventListener('beforeunload', function(e) {
+      /* Skip the unsaved-changes guard while the print dialog is open.
+         Some browsers fire beforeunload before window.print() can show,
+         which causes 'nothing happens' from the user's perspective.    */
+      if (hasUnsavedChanges && !_isPrinting) {
+        e.preventDefault();
+        e.returnValue = ''; // required for Chrome / Edge
+        return '';           // required for some older browsers
+      }
+    });
+
+    (function init() {
+      loadDB();
+
+      /* Restore last session */
+      try {
+        const raw = localStorage.getItem(LS_SESSION_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved.loft)   Object.assign(state.loft,   saved.loft);
+          if (saved.header) Object.assign(state.header, saved.header);
+          if (saved.main)   Object.assign(state.main,   saved.main);
+          if (saved.footer) Object.assign(state.footer, saved.footer);
+          if (saved.birds)  { state.birds={}; Object.assign(state.birds, saved.birds); }
+          setStatus('Session restored');
+        }
+      } catch(_) {}
+
+      renderPedigree();
+      updateEditorBar();
+      showSection('editor');
+
+      /* Deferred startup checks */
+      setTimeout(checkStorageAtStartup, 1800);
+    })();
+  </script>
+</body>
+</html>
